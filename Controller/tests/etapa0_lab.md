@@ -21,8 +21,8 @@ seguir con la etapa 3, que es la primera que cambia el código por dentro.
 
    ```sh
    FQBN=esp32:esp32:esp32:PartitionScheme=min_spiffs
-   git worktree add /tmp/attabot-A d42f176
-   cd /tmp/attabot-A/Controller/AttaBot && arduino-cli compile --fqbn $FQBN --build-path build .   # A
+   git worktree add --detach ../Atta-Bot-A d42f176    # junto al repo; se borra con git worktree remove
+   cd ../Atta-Bot-A/Controller/AttaBot && arduino-cli compile --fqbn $FQBN --build-path build .   # A
    cd <repo>/Controller/AttaBot && arduino-cli compile --fqbn $FQBN --build-path build .           # B
    ```
 
