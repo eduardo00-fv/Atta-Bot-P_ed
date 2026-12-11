@@ -255,7 +255,7 @@ def buscar_estados(archivo_utils):
     """Lee los valores del enum RobotState.
 
     Parámetros:
-    - archivo_utils (Path): utils.h.
+    - archivo_utils (Path): src/conducta/estado.h.
 
     Retorna:
     - list[str]: los estados, en orden.
@@ -589,10 +589,11 @@ def main():
     salida = args.salida.expanduser()
 
     archivos = [FIRMWARE / 'AttaBot.ino'] + sorted(
-        p for p in FIRMWARE.glob('*.ino') if p.name != 'AttaBot.ino') + [FIRMWARE / 'utils.h']
+        p for p in FIRMWARE.glob('*.ino') if p.name != 'AttaBot.ino') + [FIRMWARE / 'utils.h'] + sorted(
+        FIRMWARE.glob('src/*/*.h'))
     funciones = [f for a in archivos for f in buscar_funciones(a)]
     tipos = buscar_globales(archivos)
-    estados = buscar_estados(FIRMWARE / 'utils.h')
+    estados = buscar_estados(FIRMWARE / 'src' / 'conducta' / 'estado.h')
     constantes = buscar_constantes(FIRMWARE / 'AttaBot.ino')
     rel = analizar(funciones, tipos, estados, constantes)
     escribir_vault(salida, funciones, rel, estados, constantes, archivos)
