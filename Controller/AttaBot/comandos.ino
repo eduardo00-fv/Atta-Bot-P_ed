@@ -65,7 +65,9 @@ void MessageDebugf(const char *format, ...) {
 void SendPose() {
 	obstacles.robotDetected = false;
 	const char *message = "CHECK_OBSTACLE|%d|%.1f|%.1f|%.1f";
-	char buffer[40];
+	// Con x e y negativas de cuatro cifras el mensaje ya ocupa 40 bytes con el
+	// cero final; una cifra mas y snprintf cortaria el angulo sin avisar.
+	char buffer[64];
 	snprintf(buffer, sizeof(buffer), message, obstacles.obstacleSensors,
 	         robotPose.x, robotPose.y, robotPose.angle);
 	SendMessage(robots["Broadcast"], buffer);
