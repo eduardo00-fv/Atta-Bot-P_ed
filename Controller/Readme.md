@@ -147,6 +147,10 @@ Compila cada `Controller/tests/*_test.cpp` con `g++` contra un `Arduino.h` falso
 cabecera de `src/` empieza a usar algo más de Arduino, deja de compilar ahí.
 `configuracion_test` usa un `Preferences` falso y fija las claves de la NVS: si
 una cambia de nombre, falla antes de que los robots pierdan su calibración.
+`red_test` hace lo mismo con la radio: caídas, reintentos y UDP.
+
+Lo que las pruebas de PC no cubren (radio real, OTA, motores, sensores) se
+revisa en un robot con la lista de `Controller/tests/etapa0_lab.md`.
 
 El robot es una máquina de estados que consume una lista de instrucciones: los
 comandos que llegan por UDP encolan instrucciones, y `loop()` ejecuta la que

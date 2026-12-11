@@ -77,7 +77,7 @@ Todos aceptan `<id>.` o `BROADCAST.`
 |---|---|
 | `MOVE` | `<mm>` — positivo adelante, negativo atrás |
 | `TURN` | `<grados>` |
-| `WAIT` | `<ms>` |
+| `WAIT` | `<segundos>` |
 | `RESET` | — reinicia el robot |
 
 ### Navegación a un punto
@@ -86,7 +86,7 @@ Todos aceptan `<id>.` o `BROADCAST.`
 |---|---|
 | `GT` | `<x>\|<y>[\|<segmento_mm>]` — navegación reactiva al punto |
 | `ABORT_NAV` | — cancela la navegación en curso |
-| `RANDOMW` | `[<segmento_mm>]` — caminata aleatoria |
+| `RANDOMW` | `<segundos>` — caminata aleatoria durante ese tiempo (1-600), evadiendo obstáculos |
 
 > Hasta el 05-08 había además `GOTO`, `POSITIONGT` y `BUG2`. **No eran
 > variantes**: los cuatro nombres caían en el mismo handler del firmware y el
@@ -123,7 +123,7 @@ Claves de `NAV_CONFIG`:
 | comando | argumentos |
 |---|---|
 | `SENSOR_MASK` | `<L\|C\|R>\|<0\|1>` — **1 = ignorar** ese sensor |
-| `SENSOR_THRESHOLD` | `<valor>` — umbral del IR central |
+| `SENSOR_THRESHOLD` | `C\|<valor>[\|SAVE]` — umbral del IR central (0-255); `SAVE` lo guarda en NVS |
 | `CLEAR_EVASION` | — limpia el estado de evasión |
 | `RESET_EVASION` | — reinicia el contador de evasiones |
 | `COLOR_READ` | `[<ganancia>\|<ms>]` — lectura RGBC del APDS9960; con argumentos fija la exposición (ganancia 1/4/16/64, integración 3-200 ms) |
@@ -166,7 +166,7 @@ O guiado: `BASE.CALIBRATE|4`
 ### Congregación (el escenario del paper)
 
 ```
-BROADCAST.RANDOMW                   dispersar
+BROADCAST.RANDOMW|60                dispersar durante 60 s
 BROADCAST.MEET|1200|850             congregar sobre un punto
 ```
 
