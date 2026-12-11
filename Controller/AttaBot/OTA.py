@@ -35,9 +35,12 @@ BIN_CANDIDATOS = [
 # Se listan por glob y NO a mano: cuando el sketch se repartió en varios .ino
 # (2026-08-01) la lista fija seguía nombrando solo AttaBot.ino y utils.h, así que
 # editar comandos.ino y subir pasaba el chequeo con un binario viejo — que es
-# exactamente el fallo que esta guarda existe para evitar.
+# exactamente el fallo que esta guarda existe para evitar. Desde los módulos
+# (2026-12-10) también cuentan los .h y .cpp de src/, a cualquier profundidad.
 SOURCES = sorted(glob.glob(os.path.join(HERE, '*.ino'))
-                 + glob.glob(os.path.join(HERE, '*.h')))
+                 + glob.glob(os.path.join(HERE, '*.h'))
+                 + glob.glob(os.path.join(HERE, 'src', '**', '*.h'), recursive=True)
+                 + glob.glob(os.path.join(HERE, 'src', '**', '*.cpp'), recursive=True))
 
 # Puerto por defecto de ArduinoOTA y la clave de ArduinoOTA.setPassword().
 PORT = 3232
