@@ -110,7 +110,25 @@ tocar cualquier global.
 | `sensores.ino` | IR laterales, APDS9960 central, WiFi |
 | `motores.ino` | PID por rueda, puente H, movimiento por distancia |
 | `perifericos.ino` | LED, IMU y el EKF |
-| `utils.h` | estructuras de estado y helpers inline |
+| `utils.h` | sesgos de la IMU, contadores de encoder, LED; incluye los `src/` |
+| `src/comun/geometria.h` | pose, distancia, normalizar ángulos |
+| `src/movimiento/control.h` | PID de rueda con su filtro de Kalman escalar |
+| `src/estimacion/ekf.h` | EKF de la pose (x, y, θ) con gate de Mahalanobis |
+| `src/decision/reglas.h` | estado de DECIDE: opinión, vecinos oídos |
+| `src/enjambre/reactiva.h` | congregación, dispersión, navegador reactivo |
+| `src/conducta/estado.h` | estados de la FSM, búsqueda, evasiones, obstáculos |
+
+Se está pasando el firmware a módulos con interfaz (`src/<modulo>/`), por etapas
+y sin cambiar el comportamiento. Las cabeceras de `src/` no tocan hardware y se
+prueban en la PC:
+
+```bash
+Controller/tests/correr.sh
+```
+
+Compila cada `Controller/tests/*_test.cpp` con `g++` contra un `Arduino.h` falso
+(`tests/stubs/`, con `millis()` controlado por la prueba) y los corre. Si una
+cabecera de `src/` empieza a usar algo más de Arduino, deja de compilar ahí.
 
 El robot es una máquina de estados que consume una lista de instrucciones: los
 comandos que llegan por UDP encolan instrucciones, y `loop()` ejecuta la que
