@@ -44,7 +44,7 @@ con B (o volver a A si algo falló). `<id>` es el id del robot en la Base.
 | 2 | Calibración cargada | comparar las líneas de la prueba 1 entre A y B | Tienen que ser **idénticas**: si no, `configuracion` lee distinto la NVS | | |
 | 3 | OTA | flashear B **desde** A por `OTA.py`; al final, volver a A desde B y otra vez a B | Que suba las tres veces | | |
 | 4 | Registro y UDP | `<id>.CONFIG\|SAVE\|<id>`, después `<id>.GET_STATUS` | Que la Base registre al robot y llegue el estado completo | | |
-| 5 | Consola serie | por USB: `GET_STATUS` | Que conteste por serie **y** a la Base (usa `red::remitente()`) | | |
+| 5 | Consola serie | por USB: `GET_STATUS` | Que conteste por serie **y** a la Base (contesta a la IP que fijó `CONFIG|START` al registrar; tras un `RESET` hay que registrarlo otra vez) | | |
 | 6 | Motores | `<id>.SELFTEST` | Pulsos por rueda y sentido; tienen que parecerse entre A y B | | |
 | 7 | Movimiento | `<id>.MOVE\|500`, `<id>.TURN\|90` cuatro veces, `<id>.MOVE\|-500` | Pose antes y después con `BASE.STATUS`; error de distancia y de ángulo | | |
 | 8 | Guardar en NVS | `<id>.GET_STATUS` para ver los valores vigentes; después, **con esos mismos valores**: `<id>.NAV_CONFIG\|YAW_SCALE\|<v>\|SAVE`, `<id>.SENSOR_THRESHOLD\|C\|<v>\|SAVE`, `<id>.COLOR_K\|<k>\|SAVE`, `<id>.SETPPR\|<ppr>\|SAVE`; `RESET` y repetir la prueba 1 | Que los valores sobrevivan al reinicio y no cambien. Con los mismos valores no se toca la calibración | | |
