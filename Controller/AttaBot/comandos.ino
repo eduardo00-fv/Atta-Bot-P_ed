@@ -805,6 +805,9 @@ void HandleDisperse(const std::array<String, 6> &arguments) {
 //******************************************************************************
 void HandleNeighborPositions(const std::array<String, 6> &arguments) {
 	disperse.nCount = 0;
+	// La pose propia tiene que salir de este mismo barrido: si el robot no
+	// viene en el mensaje, MeetSlotIndex usa robotPose y no un selfX viejo.
+	disperse.selfSeen = false;
 	String list = arguments[1];
 	int start = 0;
 	while (start < (int)list.length() && disperse.nCount < DisperseState::maxNeighbors) {
