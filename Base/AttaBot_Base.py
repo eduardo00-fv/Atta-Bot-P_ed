@@ -147,6 +147,10 @@ YAW_SCALE_MIN = 0.9
 YAW_SCALE_MAX = 1.1
 CALIB_STATUS_TIMEOUT_S = 2.0
 CALIB_MAX_PPR_CHANGE = 0.15
+# Cuánto después de un GET_STATUS pedido a mano se siguen mostrando las respuestas
+# (un BROADCAST trae una por robot). Los de la GUI, que pide sola cada pocos
+# segundos, no se muestran: solo llenan el panel.
+STATUS_ECHO_S = 2.0
 # Comandos que guarda el historial de la consola.
 HISTORY_LENGTH = 1000
 
@@ -732,6 +736,7 @@ class Base(object):
         self.sock = None
         self.baseIP = ''
         self._legacyWarned = set()
+        self._statusPedido = None      # (hora, log) del último GET_STATUS a mano
         self._aiPendiente = []
         self._mision = None
         self.broadcastIP = ''
@@ -2753,7 +2758,8 @@ class Base(object):
           robots, porque en localhost no hay broadcast entre robots.
         - EKF_POSE: guarda la pose del EKF del robot para el log de posiciones; es
           telemetría pasiva, no se actúa sobre ella.
-        - STATUS: guarda la respuesta a GET_STATUS campo por campo, para la GUI.
+        - STATUS: guarda la respuesta a GET_STATUS campo por campo, para la GUI, y la
+          muestra si el GET_STATUS se pidió a mano hace menos de STATUS_ECHO_S.
         - COLOR_QUERY (solo simulación): se lo pasa al supervisor de Webots, que
           conoce los colores del mundo y le contesta al robot.
         - OBJECT_FOUND: lo muestra y, si hay una misión BUSCAR en curso, le pasa
@@ -2854,6 +2860,9 @@ class Base(object):
                             estado[k] = v
                     self.robots[id].status = estado
                     self.robots[id].statusStamp = time.time()
+                pedido = self._statusPedido
+                if pedido is not None and time.time() - pedido[0] <= STATUS_ECHO_S:
+                    pedido[1](f'Estado de {name}: ' + ' | '.join(parts[1:]))
 
             elif command == 'COLOR_QUERY' and self.simMode:
                 if robotFound:
@@ -3653,6 +3662,8 @@ class Base(object):
         instruction = self._conZona(instruction, log)
         if instruction is None:
             return
+        if instruction.strip().split('|')[0].upper() == 'GET_STATUS':
+            self._statusPedido = (time.time(), log)
         if robotId == 'BROADCAST':
             self.warnIfOutsideFov(instruction)
             self._warnUnknownVerb(instruction, log)
