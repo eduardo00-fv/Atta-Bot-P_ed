@@ -70,8 +70,8 @@ void StateMove() {
 		intContext.rightPulsesBeforeStop = movement.pastRightPulseCount;
 
 		float avgTraveled =
-		    (movement.pastLeftPulseCount + movement.pastRightPulseCount) / 2.0 *
-		    millimetersPerPulse;
+		    (movement.pastLeftPulseCount * millimetersPerPulseLeft +
+		     movement.pastRightPulseCount * millimetersPerPulseRight) / 2.0;
 		intContext.remainingValue = instructionValue - avgTraveled;
 
 		isEvading = true;
@@ -152,8 +152,8 @@ void StateTurn() {
 			imuTurnActive = false;
 			movementReady = true;
 		} else {
-			float leftTraveled  = movement.leftPulseCount * millimetersPerPulse;
-			float rightTraveled = movement.rightPulseCount * millimetersPerPulse;
+			float leftTraveled  = movement.leftPulseCount * millimetersPerPulseLeft;
+			float rightTraveled = movement.rightPulseCount * millimetersPerPulseRight;
 
 			if (fabs(leftTraveled) > fabs(instructionValue) * imuTurnFailsafeFactor + imuTurnFailsafeMarginMm) {
 				MessageDebugf("DEBUG: -1, ID: %s, TURN failsafe: yaw estancado "
@@ -196,7 +196,7 @@ void StateTurn() {
 		intContext.previousState = TURN;
 		intContext.leftPulsesBeforeStop = movement.pastLeftPulseCount;
 
-		float traveled = movement.pastLeftPulseCount * millimetersPerPulse;
+		float traveled = movement.pastLeftPulseCount * millimetersPerPulseLeft;
 		intContext.remainingValue = instructionValue - traveled;
 
 		isEvading = true;

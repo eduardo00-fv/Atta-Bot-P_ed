@@ -869,6 +869,8 @@ void HandleClearEvasion(const std::array<String, 6> &arguments) {
 //   FENCE|x0|y0|x1|y1  cerca virtual del RANDOM_WALK (la manda la Base al
 //                      registrar); FENCE|0 la apaga
 //   YAW_SCALE|x[|SAVE] escala del gyro; con SAVE queda en NVS
+//   WHEEL_BAL|b[|SAVE] balance de ruedas (ver wheelBalance), entre -0.05 y
+//                      0.05; con SAVE queda en NVS
 //
 // Los valores fuera de rango se ignoran sin responder.
 //
@@ -885,6 +887,7 @@ void HandleNavConfig(const std::array<String, 6> &arguments) {
 	const int arenaMinMm = 100;
 	const double yawScaleMin = 0.9;
 	const double yawScaleMax = 1.1;
+	const float wheelBalanceMax = 0.05f;
 	if (arguments[1] == "SEGMENT_DIST") {
 		float newDist = arguments[2].toFloat();
 		if (newDist >= navSegmentMinMm && newDist <= navSegmentMaxMm) {
@@ -972,6 +975,20 @@ void HandleNavConfig(const std::array<String, 6> &arguments) {
 			}
 			char buf[70];
 			snprintf(buf, sizeof(buf), "NAV_CONFIG: yaw_scale=%.4f%s", yawScale,
+			         save ? " (guardado)" : "");
+			SendMessage(robots["Base"], buf);
+		}
+	} else if (arguments[1] == "WHEEL_BAL") {
+		float newBalance = arguments[2].toFloat();
+		if (fabsf(newBalance) <= wheelBalanceMax) {
+			wheelBalance = newBalance;
+			UpdateMillimetersPerPulse();
+			bool save = (arguments[3] == "SAVE");
+			if (save) {
+				configuracion::guardarBalanceRuedas(wheelBalance);
+			}
+			char buf[70];
+			snprintf(buf, sizeof(buf), "NAV_CONFIG: wheel_bal=%.4f%s", wheelBalance,
 			         save ? " (guardado)" : "");
 			SendMessage(robots["Base"], buf);
 		}
@@ -1140,7 +1157,7 @@ void HandleGetStatus(const std::array<String, 6> &arguments) {
 	    "Sensors:L%d-C%d-R%d|Prox:%d|Thr:%d|Mask:L%d-C%d-R%d|"
 	    "Pos:(%.1f,%.1f,%.1f)|"
 	    "Goal:(%.1f,%.1f)|Yaw:%.1f|IMU:%d|EKF:(%.0f,%.0f,%.0f)|"
-	    "Cal:(ppr=%.2f,yaw_s=%.4f)|EkfNav:%d",
+	    "Cal:(ppr=%.2f,yaw_s=%.4f,bal=%.4f)|EkfNav:%d",
 	    robotID.c_str(), state, (int)nav.isActive, (int)isEvading,
 	    (int)obstacles.HasAnyObstacle(), (int)obstacles.leftObstacle,
 	    (int)obstacles.centralObstacle, (int)obstacles.rightObstacle,
@@ -1150,7 +1167,7 @@ void HandleGetStatus(const std::array<String, 6> &arguments) {
 	    nav.goalX, nav.goalY,
 	    yaw, (int)imuAvailable,
 	    ekf.x, ekf.y, ekf.AngleDeg(),
-	    pulsesPerRev, yawScale, (int)ekfNavEnabled);
+	    pulsesPerRev, yawScale, wheelBalance, (int)ekfNavEnabled);
 	SendMessage(robots["Base"], buffer);
 }
 

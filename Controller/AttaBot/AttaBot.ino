@@ -83,6 +83,18 @@ float pulsesPerRev = 574;
 const double wheelDiameterMm = 44.5;
 const float wheelCircumference = PI * wheelDiameterMm;
 float millimetersPerPulse = wheelCircumference / pulsesPerRev;
+// Balance de ruedas. Las dos ruedas no avanzan lo mismo por pulso (diametro,
+// montaje) y el control iguala distancias de encoder, asi que sin esto el robot
+// se curva al avanzar. La izquierda avanza millimetersPerPulse * (1 +
+// wheelBalance) por pulso y la derecha millimetersPerPulse * (1 -
+// wheelBalance). Se mide con la camara y se fija con
+// NAV_CONFIG|WHEEL_BAL|b[|SAVE]: un robot que se curva a la derecha (la
+// izquierda anda de mas) lleva b positivo, b = giro * centerToWheelDistance /
+// avance, con el giro en radianes. Atta_1 se curvaba 7 grados cada 500 mm
+// (2026-12-11), b ~ 0.01.
+float wheelBalance = 0.0f;
+float millimetersPerPulseLeft = millimetersPerPulse;
+float millimetersPerPulseRight = millimetersPerPulse;
 // Los dos se ajustan en vivo desde la Base y se persisten: la media distancia
 // entre ruedas con NAV_CONFIG|WHEEL_DIST y la escala del gyro con
 // NAV_CONFIG|YAW_SCALE|x|SAVE. yawScale es la razon entre el giro fisico y el
@@ -839,6 +851,8 @@ void InitializePPR() {
 		DebugSerialPrintf("PPR cargado desde memoria: %.2f\n", pulsesPerRev);
 	}
 
+	wheelBalance = cal.balanceRuedas;
+	DebugSerialPrintf("Balance de ruedas: %.4f\n", wheelBalance);
 	UpdateMillimetersPerPulse();
 
 	yawScale = cal.yawScale;
@@ -948,10 +962,12 @@ void SaveIMUBias(BiasStore* store) {
 //******************************************************************************
 // Recalcula la conversion de pulsos de encoder a milimetros.
 //
-// Hay que llamarla despues de cambiar pulsesPerRev.
+// Hay que llamarla despues de cambiar pulsesPerRev o wheelBalance.
 //******************************************************************************
 void UpdateMillimetersPerPulse() {
 	millimetersPerPulse = wheelCircumference / pulsesPerRev;
+	millimetersPerPulseLeft = millimetersPerPulse * (1.0f + wheelBalance);
+	millimetersPerPulseRight = millimetersPerPulse * (1.0f - wheelBalance);
 }
 
 //******************************************************************************

@@ -15,6 +15,7 @@ int main() {
 	CHECK(c.pprNuevo && c.ppr == 574);
 	CHECK(nvsFalsa[ns].count("ppr") == 1 && nvsFalsa[ns]["ppr"] == 574);
 	CHECK(c.yawScale == 1.0f && c.umbralIRCentral == 180);
+	CHECK(c.balanceRuedas == 0.0f);
 	CHECK(c.wbR == 0 && c.wbG == 0 && c.wbB == 0);
 	CERCA(c.colorK, 1.5, 1e-6);
 	CHECK(nvsAbiertas == 0);
@@ -26,11 +27,13 @@ int main() {
 
 	// Lo que se guarda se lee igual.
 	guardarYawScale(1.0123f);
+	guardarBalanceRuedas(0.0098f);
 	guardarUmbralIRCentral(200);
 	guardarBalanceBlancos(310, 420, 530);
 	guardarColorK(2.5f);
 	c = cargar(574, 180, 1.5f);
 	CERCA(c.yawScale, 1.0123, 1e-6);
+	CERCA(c.balanceRuedas, 0.0098, 1e-6);
 	CHECK(c.umbralIRCentral == 200);
 	CHECK(c.wbR == 310 && c.wbG == 420 && c.wbB == 530);
 	CERCA(c.colorK, 2.5, 1e-6);
@@ -71,7 +74,7 @@ int main() {
 	// los robots calibrados.
 	CHECK(nvsFalsa.size() == 1 && nvsFalsa.count(ns) == 1);
 	std::set<std::string> esperadas = {
-	    "ppr", "yaw_scale", "ir_cen_thr", "cwb_r", "cwb_g", "cwb_b", "color_k",
+	    "ppr", "yaw_scale", "wheel_bal", "ir_cen_thr", "cwb_r", "cwb_g", "cwb_b", "color_k",
 	    "pid_res", "pid_kp", "pid_ki", "pid_kd",
 	    "bias_gx", "bias_gy", "bias_gz", "bias_ax", "bias_ay", "bias_az",
 	    "bias_cx", "bias_cy", "bias_cz"};

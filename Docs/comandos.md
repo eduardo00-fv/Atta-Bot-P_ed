@@ -115,8 +115,12 @@ Todos aceptan `<id>.` o `BROADCAST.`
 | `NAV_CONFIG` | `<clave>\|<valor>[\|SAVE]` |
 
 Claves de `NAV_CONFIG`:
-`YAW_SCALE` · `ARENA` (`|<w>|<h>`) · `SEGMENT_DIST` · `ARRIVAL_THRESHOLD` ·
+`YAW_SCALE` · `WHEEL_BAL` · `ARENA` (`|<w>|<h>`) · `SEGMENT_DIST` · `ARRIVAL_THRESHOLD` ·
 `PARKING_DIST` · `WHEEL_DIST` · `GOAL_DEADBAND` · `REALIGN`
+
+`WHEEL_BAL|<b>[|SAVE]` es el balance de ruedas, entre -0.05 y 0.05: la rueda
+izquierda avanza `(1 + b)` veces el promedio por pulso y la derecha `(1 - b)`.
+Un robot que se curva a la derecha al avanzar lleva `b` positivo.
 
 ### Sensores
 
@@ -153,6 +157,10 @@ Claves de `NAV_CONFIG`:
 4.SETPPR|574|TEMP                   valor de arranque
 4.MOVE|500                          ×3, medir el recorrido real
 4.SETPPR|<medido>|SAVE
+4.NAV_CONFIG|WHEEL_BAL|0            resetear el balance
+4.MOVE|500 y 4.MOVE|-500            ×3, medir el giro de cada uno con la cámara
+4.NAV_CONFIG|WHEEL_BAL|<b>|SAVE     b = giro (rad) × 41.5 / avance (mm); giro
+                                    horario (a la derecha) = b positivo
 ```
 
 O guiado: `BASE.CALIBRATE|4`

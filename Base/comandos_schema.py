@@ -74,7 +74,7 @@ def _e(n, ops, req=True, ayuda=''): return Arg(n, 'enum', req, tuple(ops), ayuda
 
 
 NAV_KEYS = ('SEGMENT_DIST', 'ARRIVAL_THRESHOLD', 'PARKING_DIST', 'WHEEL_DIST',
-            'REALIGN', 'GOAL_DEADBAND', 'ARENA', 'FENCE', 'YAW_SCALE')
+            'REALIGN', 'GOAL_DEADBAND', 'ARENA', 'FENCE', 'YAW_SCALE', 'WHEEL_BAL')
 
 COLORES = ('rojo', 'verde', 'azul')
 REGLAS_CP = ('dmvd', 'dmmd', 'dc')

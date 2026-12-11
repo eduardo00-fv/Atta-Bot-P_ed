@@ -27,6 +27,7 @@ Calibracion cargar(float pprPorDefecto, int umbralIRPorDefecto, float colorKPorD
 	}
 
 	c.yawScale = preferences.getFloat("yaw_scale", 1.0f);
+	c.balanceRuedas = preferences.getFloat("wheel_bal", 0.0f);
 	c.umbralIRCentral = preferences.getInt("ir_cen_thr", umbralIRPorDefecto);
 	c.wbR = preferences.getUShort("cwb_r", 0);
 	c.wbG = preferences.getUShort("cwb_g", 0);
@@ -82,6 +83,12 @@ void guardarBalanceBlancos(uint16_t r, uint16_t g, uint16_t b) {
 void guardarYawScale(float escala) {
 	preferences.begin(espacio, false);
 	preferences.putFloat("yaw_scale", escala);
+	preferences.end();
+}
+
+void guardarBalanceRuedas(float balance) {
+	preferences.begin(espacio, false);
+	preferences.putFloat("wheel_bal", balance);
 	preferences.end();
 }
 

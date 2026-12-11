@@ -63,6 +63,7 @@ struct Calibracion {
 	float ppr;              // pulsos de encoder por vuelta de rueda
 	bool pprNuevo;          // true si no habia y se guardo el valor por defecto
 	float yawScale;         // escala del gyro
+	float balanceRuedas;    // cuanto anda de mas por pulso la rueda izquierda (+) o la derecha (-)
 	int umbralIRCentral;    // proximidad del APDS9960 que cuenta como obstaculo
 	uint16_t wbR, wbG, wbB; // balance de blancos del color; 0 = sin calibrar
 	float colorK;           // umbral de color
@@ -124,6 +125,12 @@ void guardarBalanceBlancos(uint16_t r, uint16_t g, uint16_t b);
 // @param escala Escala del gyro.
 //******************************************************************************
 void guardarYawScale(float escala);
+
+//******************************************************************************
+// @param balance Balance de ruedas: fraccion en que la rueda izquierda avanza
+//                mas por pulso que el promedio (la derecha, lo mismo de menos).
+//******************************************************************************
+void guardarBalanceRuedas(float balance);
 
 //******************************************************************************
 // @param umbral Umbral del IR central, 0-255.

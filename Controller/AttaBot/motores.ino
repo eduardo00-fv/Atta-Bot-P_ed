@@ -68,8 +68,8 @@ void EkfTick() {
 
 	long currentOdoLeft = movement.odoLeft;
 	long currentOdoRight = movement.odoRight;
-	float travelledMm = ((currentOdoLeft - prevOdoLeft) + (currentOdoRight - prevOdoRight)) * 0.5f
-	                    * millimetersPerPulse;
+	float travelledMm = ((currentOdoLeft - prevOdoLeft) * millimetersPerPulseLeft +
+	                     (currentOdoRight - prevOdoRight) * millimetersPerPulseRight) * 0.5f;
 	prevOdoLeft = currentOdoLeft;
 	prevOdoRight = currentOdoRight;
 
@@ -313,12 +313,12 @@ bool UpdateWheelSpeeds() {
 
 	movement.currentLeftSpeed =
 	    ((movement.leftPulseCount - movement.pastLeftPulseCount) *
-	     millimetersPerPulse) /
+	     millimetersPerPulseLeft) /
 	    samplingTimeS;
 	movement.pastLeftPulseCount = movement.leftPulseCount;
 	movement.currentRightSpeed =
 	    ((movement.rightPulseCount - movement.pastRightPulseCount) *
-	     millimetersPerPulse) /
+	     millimetersPerPulseRight) /
 	    samplingTimeS;
 	movement.pastRightPulseCount = movement.rightPulseCount;
 	return true;
@@ -357,14 +357,14 @@ bool MoveDistanceByWheel(float leftDistance, float rightDistance) {
 		return false;
 	}
 
-	float leftWheelDistance = movement.pastLeftPulseCount * millimetersPerPulse;
+	float leftWheelDistance = movement.pastLeftPulseCount * millimetersPerPulseLeft;
 	float desiredLeftSpeed =
 	    DesiredSpeed(leftDistance, leftWheelDistance, movement.leftSpeedRef);
 	movement.leftSpeedRef = desiredLeftSpeed;
 	int leftWheelPWM =
 	    leftControl.Calculate(desiredLeftSpeed, movement.currentLeftSpeed);
 
-	float rightWheelDistance = movement.pastRightPulseCount * millimetersPerPulse;
+	float rightWheelDistance = movement.pastRightPulseCount * millimetersPerPulseRight;
 	float desiredRightSpeed =
 	    DesiredSpeed(rightDistance, rightWheelDistance, movement.rightSpeedRef);
 	movement.rightSpeedRef = desiredRightSpeed;
