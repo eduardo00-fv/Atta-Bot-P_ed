@@ -437,6 +437,9 @@ class Robot(object):
     - IP (str): dirección IP del robot.
     - previousPose (tuple): última pose conocida (x, y, ángulo).
     - angleOffset (float): corrección del rumbo propia de su marcador, en grados.
+    - markerOffset (tuple): dónde está el centro del marcador respecto al eje de
+      las ruedas, en mm (adelante, derecha); la Base lo descuenta para publicar
+      la pose del eje (ver detectArucoMarkers).
     - wheelDistance (float): media distancia entre ruedas que se le manda al
       registrarlo, o None para dejar la del firmware.
     - ekfPose (tuple): última pose del EKF del firmware (EKF_POSE) o None si
@@ -485,6 +488,8 @@ class Robot(object):
         """
         self.name = configRobot[self.id]['name']
         self.angleOffset = float(configRobot[self.id].get('angle_offset', 0.0))
+        mo = configRobot[self.id].get('marker_offset_mm', (0.0, 0.0))
+        self.markerOffset = (float(mo[0]), float(mo[1]))
         wd = configRobot[self.id].get('wheel_distance')
         self.wheelDistance = float(wd) if wd is not None else None
         self.previousPose = self.getPose()
@@ -1118,7 +1123,11 @@ class Base(object):
         robots con marker_id en la configuración (ver markerToRobot). Después ancla
         el origen al marcador de referencia y expresa las demás poses relativas a
         él, sumando el angleOffset propio de cada robot (marcador pegado algo
-        girado). Coordenadas del plano de la cámara: x a la derecha, y hacia
+        girado) y restando su markerOffset: así la pose publicada es la del eje de
+        las ruedas, el punto sobre el que el robot gira, y no la del centro del
+        marcador. Con la tapa de acrílico de Atta_1 el marcador queda 16 mm detrás
+        del eje (medido el 2026-12-11 con 16 giros en el lugar): sin restarlo, la
+        pose se corría hasta 32 mm en cada giro. Coordenadas del plano de la cámara: x a la derecha, y hacia
         abajo, ángulo 0 a la derecha y creciendo en sentido horario.
 
         Parámetros:
@@ -1188,9 +1197,18 @@ class Base(object):
             x_mm = round(raw_x - self.originXmm + self.originOffsetX, 1)
             y_mm = round(raw_y - self.originYmm + self.originOffsetY, 1)
             offset = 0.0
+            fwd, right = 0.0, 0.0
             if marker_id_str in self.robots:
                 offset = self.robots[marker_id_str].angleOffset
+                fwd, right = self.robots[marker_id_str].markerOffset
             corrected_angle = round((angle_deg + offset) % 360, 1)
+            if fwd or right:
+                # Adelante es (cos, sin) y la derecha (-sin, cos): el ángulo crece
+                # en sentido horario visto desde arriba (y hacia abajo).
+                th = math.radians(corrected_angle)
+                c, s = math.cos(th), math.sin(th)
+                x_mm = round(x_mm - (fwd * c - right * s), 1)
+                y_mm = round(y_mm - (fwd * s + right * c), 1)
             detectedPoses[marker_id_str] = (x_mm, y_mm, corrected_angle)
 
         return detectedPoses

@@ -65,7 +65,9 @@
                 },
                 "1": {
                         "name": "Atta_1",
-                        "ip": "192.168.1.101"
+                        "ip": "192.168.1.101",
+                        "marker_offset_mm": [-16, 2],
+                        "_comment_marker_offset": "Centro del ArUco respecto al eje de las ruedas, en mm (adelante, derecha). Tapa de acrilico de 76; medido 2026-12-11 con 16 giros en el lugar (ajuste por minimos cuadrados, residuo 3.7 mm). Sin la clave: 0, 0."
                 },
                 "2": {
                         "name": "Atta_2",
