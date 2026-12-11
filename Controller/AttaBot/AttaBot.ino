@@ -979,7 +979,11 @@ void setup() {
 	Serial.println("\n\n=== INICIO DE SETUP ===");
 #endif
 
-	randomSeed(ESP.getEfuseMac());
+	// Sin randomSeed(): en el core 3.x llamarlo cambia el generador por hardware
+	// (esp_random) por rand() con esa semilla. Con la MAC de semilla (hasta el
+	// 2026-12-11) cada robot repetia la misma secuencia en cada arranque (RW,
+	// lado de las evasiones, sorteos de DECIDE) y dos robots con el mismo byte
+	// bajo compartian secuencia.
 	unsigned long startupDelay = random(startupDelayMinMs, startupDelayMaxMs);
 	DebugSerialPrintf("Esperando %lu ms antes de iniciar WiFi...\n",
 	                  startupDelay);
