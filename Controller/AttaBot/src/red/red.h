@@ -62,9 +62,10 @@ bool conectado();
 // reinicia la radio completa. Al conectar por primera vez imprime los datos de
 // la red.
 //
-// SeCayo sale una sola vez desde el arranque: la bandera que lo marca no se
-// vuelve a bajar al reconectar. Es el comportamiento de antes de los modulos y
-// se corrige aparte.
+// SeCayo sale en la primera vuelta de cada caida, incluida la del arranque, y
+// despues Buscando hasta reconectar. Hasta el 2026-12-10 salia una sola vez en
+// toda la sesion: una caida a media corrida no frenaba el robot, que seguia
+// con el ultimo PWM porque loop() no llega al control sin red.
 //
 // @return Buscando, SeCayo o Conectado.
 //******************************************************************************

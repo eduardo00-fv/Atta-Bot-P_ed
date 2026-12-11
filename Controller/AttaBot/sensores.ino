@@ -115,8 +115,9 @@ void ReadColorRaw(uint16_t &r, uint16_t &g, uint16_t &b, uint16_t &c) {
 
 //******************************************************************************
 // Reacciona a la red: al caerse frena los motores y parpadea en cian; con red
-// apaga el LED. La vigilancia y la reconexion son de red::vigilar(), que tambien
-// explica por que "se cayo" sale una sola vez desde el arranque.
+// apaga el LED. La vigilancia y la reconexion son de red::vigilar(). Frenar
+// importa: sin red loop() no llega al control de motores, y sin este freno el
+// robot seguiria con el ultimo PWM.
 //******************************************************************************
 void WiFiStatus() {
 	switch (red::vigilar()) {

@@ -8,7 +8,9 @@
 
 #include "../comun/depuracion.h"
 
-#if __has_include("../../secretos.h")
+#if defined(RED_SECRETOS)
+#include RED_SECRETOS
+#elif __has_include("../../secretos.h")
 #include "../../secretos.h"
 #else
 #error "Falta Controller/AttaBot/secretos.h: copiar secretos.ejemplo.h y poner la red del lab"
@@ -31,6 +33,12 @@ const uint8_t wifiStatusLastKnown = 6;
 
 WiFiUDP udp;
 char receivedPacket[255];
+
+// Estado de la reconexion. wifiConnecting marca que ya se aviso la caida; se
+// baja al reconectar para que la proxima caida vuelva a avisar.
+bool wifiConnecting = false;
+unsigned long lastWifiAttempt = 0;
+int retryCount = 0;
 
 }  // namespace
 
@@ -84,9 +92,6 @@ Enlace vigilar() {
 	}
 
 	if (WiFi.status() != WL_CONNECTED) {
-		static bool wifiConnecting = false;
-		static unsigned long lastWifiAttempt = 0;
-		static int retryCount = 0;
 		Enlace enlace = Enlace::Buscando;
 
 		if (!wifiConnecting) {
@@ -125,6 +130,7 @@ Enlace vigilar() {
 		return enlace;
 	}
 
+	wifiConnecting = false;
 	static bool firstConnect = true;
 	if (firstConnect) {
 		DebugSerialPrintln("=== WiFi CONECTADO ===");
