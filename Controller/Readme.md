@@ -38,13 +38,25 @@ arranca igual, y la falla aparece recién al moverlo. Las tres trampas conocidas
 están en [Restricciones](#restricciones-que-hay-que-respetar), al final.
 
 **Red:** los robots se conectan a un AP con el SSID y la contraseña que declara
-`AttaBot/AttaBot.ino` (constantes `ssid` y `password`), y escuchan UDP en el
-puerto 6060. Cada robot necesita IP fija en el router, y esa IP se anota en
+`AttaBot/secretos.h` (constantes `ssid` y `password`; no está en git, se crea
+desde `secretos.ejemplo.h`), y escuchan UDP en el puerto 6060. Cada robot necesita IP fija en el router, y esa IP se anota en
 `Base/configSystem.json` para que la base sepa a quién le habla.
 
 ---
 
 ## Compilar y subir
+
+### Antes de la primera compilación: la red WiFi
+
+La red y la clave del lab no van en el repo. Copiar la plantilla y completarla:
+
+```sh
+cd Controller/AttaBot
+cp secretos.ejemplo.h secretos.h   # y poner la red y la clave
+```
+
+`secretos.h` está en `.gitignore`. Sin él, el sketch no compila y el error dice
+qué hacer.
 
 ### La primera vez en cada robot: por USB
 
@@ -107,10 +119,14 @@ tocar cualquier global.
 | `comandos.ino` | protocolo con la base y un handler por comando UDP |
 | `estados.ino` | `loop()` y una función por estado de la FSM |
 | `navegacion.ino` | navegación reactiva, congregación, MEET, dispersión, formaciones |
-| `sensores.ino` | IR laterales, APDS9960 central, WiFi |
+| `sensores.ino` | IR laterales, APDS9960 central, qué hacer si se cae la red |
 | `motores.ino` | PID por rueda, puente H, movimiento por distancia |
 | `perifericos.ino` | LED, IMU y el EKF |
-| `utils.h` | sesgos de la IMU, contadores de encoder, LED; incluye los `src/` |
+| `utils.h` | contadores de encoder, LED; incluye los `src/` |
+| `secretos.h` | red WiFi del lab (no va a git; ver arriba) |
+| `src/configuracion/` | NVS: calibración del robot; el único que conoce las claves |
+| `src/red/` | WiFi, UDP del protocolo, OTA y reconexión |
+| `src/comun/depuracion.h` | macros `DebugSerial*` |
 | `src/comun/geometria.h` | pose, distancia, normalizar ángulos |
 | `src/movimiento/control.h` | PID de rueda con su filtro de Kalman escalar |
 | `src/estimacion/ekf.h` | EKF de la pose (x, y, θ) con gate de Mahalanobis |
@@ -119,8 +135,8 @@ tocar cualquier global.
 | `src/conducta/estado.h` | estados de la FSM, búsqueda, evasiones, obstáculos |
 
 Se está pasando el firmware a módulos con interfaz (`src/<modulo>/`), por etapas
-y sin cambiar el comportamiento. Las cabeceras de `src/` no tocan hardware y se
-prueban en la PC:
+y sin cambiar el comportamiento. Lo de `src/` que no toca hardware, y la
+lectura y escritura de la NVS, se prueban en la PC:
 
 ```bash
 Controller/tests/correr.sh
@@ -129,6 +145,8 @@ Controller/tests/correr.sh
 Compila cada `Controller/tests/*_test.cpp` con `g++` contra un `Arduino.h` falso
 (`tests/stubs/`, con `millis()` controlado por la prueba) y los corre. Si una
 cabecera de `src/` empieza a usar algo más de Arduino, deja de compilar ahí.
+`configuracion_test` usa un `Preferences` falso y fija las claves de la NVS: si
+una cambia de nombre, falla antes de que los robots pierdan su calibración.
 
 El robot es una máquina de estados que consume una lista de instrucciones: los
 comandos que llegan por UDP encolan instrucciones, y `loop()` ejecuta la que

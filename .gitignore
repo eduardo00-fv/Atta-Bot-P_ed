@@ -47,3 +47,6 @@ Controller/AttaBot/build/
 # Salida de analyze_logs.py --campaign (se regenera desde el manifiesto)
 Base/campana_runs.csv
 Base/campana_robots.csv
+
+# Red WiFi del lab (ver Controller/AttaBot/secretos.ejemplo.h)
+Controller/AttaBot/secretos.h

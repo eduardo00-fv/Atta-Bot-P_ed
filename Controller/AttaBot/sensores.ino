@@ -1,5 +1,5 @@
 // Sensores de obstaculo y su ciclo de muestreo, mas el arranque del APDS9960
-// y la conexion WiFi.
+// la reaccion a la caida de la red (la red en si esta en src/red/).
 //
 // Son dos infrarrojos laterales de umbral fijo (HW-488, el alcance se ajusta
 // por potenciometro) y un sensor de proximidad central graduado (APDS9960,
@@ -114,91 +114,21 @@ void ReadColorRaw(uint16_t &r, uint16_t &g, uint16_t &b, uint16_t &c) {
 }
 
 //******************************************************************************
-// Vigila el enlace WiFi y reconecta cuando se cae.
-//
-// Reporta por serie solo los CAMBIOS de estado; lastStatus arranca en
-// wifiStatusUnknown para que el primer sondeo cuente como cambio. Al perder la
-// red frena los motores y parpadea en cian. Cada wifiConnectTimeoutMs sin
-// conexion reintenta, y tras wifiMaxRetriesBeforeReset intentos fallidos apaga y
-// reinicia la radio completa. Al conectar por primera vez imprime los datos de
-// la red.
+// Reacciona a la red: al caerse frena los motores y parpadea en cian; con red
+// apaga el LED. La vigilancia y la reconexion son de red::vigilar(), que tambien
+// explica por que "se cayo" sale una sola vez desde el arranque.
 //******************************************************************************
 void WiFiStatus() {
-	static uint8_t lastStatus = wifiStatusUnknown;
-	uint8_t currentStatus = WiFi.status();
-
-	if (currentStatus != lastStatus) {
-		const char *statusStr[] = {
-		    "WL_IDLE_STATUS",
-		    "WL_NO_SSID_AVAIL",
-		    "WL_SCAN_COMPLETED",
-		    "WL_CONNECTED",
-		    "WL_CONNECT_FAILED",
-		    "WL_CONNECTION_LOST",
-		    "WL_DISCONNECTED"
-		};
-		if (currentStatus <= wifiStatusLastKnown) {
-			DebugSerialPrintf("WiFi Status cambió: %s (%d)\n",
-			                  statusStr[currentStatus], currentStatus);
-		}
-		lastStatus = currentStatus;
-	}
-
-	if (WiFi.status() != WL_CONNECTED) {
-		static bool wifiConnecting = false;
-		static unsigned long lastWifiAttempt = 0;
-		static int retryCount = 0;
-
-		if (!wifiConnecting) {
-			ConfigureHBridge(0, 0);
-			DebugSerialPrintln("=== Iniciando conexión WiFi ===");
-			DebugSerialPrintf("SSID: %s\n", ssid);
-			DebugSerialPrintf("MAC: %s\n", WiFi.macAddress().c_str());
-			DebugSerialPrintf("Hostname: %s\n", WiFi.getHostname());
-			ledCtrl.SetBlink(0, 255, 255, maxBrightness, ledWifiBlinkMs);
-			wifiConnecting = true;
-			lastWifiAttempt = millis();
-			retryCount = 0;
-		}
-
-		if (millis() - lastWifiAttempt > wifiConnectTimeoutMs) {
-			retryCount++;
-			DebugSerialPrintf("Aviso: Timeout WiFi (intento #%d). Estado: %d\n",
-			                  retryCount, WiFi.status());
-
-			if (retryCount >= wifiMaxRetriesBeforeReset) {
-				DebugSerialPrintln(
-				    "Múltiples fallos. Reiniciando WiFi completamente...");
-				WiFi.mode(WIFI_OFF);
-				delay(wifiRadioOffDelayMs);
-				WiFi.mode(WIFI_STA);
-				String hostname = "AttaBot-" + String((uint32_t)ESP.getEfuseMac(), HEX);
-				WiFi.setHostname(hostname.c_str());
-				retryCount = 0;
-			}
-
-			WiFi.disconnect();
-			delay(wifiDisconnectDelayMs);
-			WiFi.begin(ssid, password);
-			lastWifiAttempt = millis();
-		}
-
-		return;
-	} else {
-		static bool firstConnect = true;
-		if (firstConnect) {
-			DebugSerialPrintln("=== WiFi CONECTADO ===");
-			DebugSerialPrintf("IP: %s\n", WiFi.localIP().toString().c_str());
-			DebugSerialPrintf("Gateway: %s\n", WiFi.gatewayIP().toString().c_str());
-			DebugSerialPrintf("Subnet: %s\n", WiFi.subnetMask().toString().c_str());
-			DebugSerialPrintf("DNS: %s\n", WiFi.dnsIP().toString().c_str());
-			DebugSerialPrintf("MAC: %s\n", WiFi.macAddress().c_str());
-			DebugSerialPrintf("Hostname: %s\n", WiFi.getHostname());
-			DebugSerialPrintf("RSSI: %d dBm\n", WiFi.RSSI());
-			DebugSerialPrintln("=======================");
-			firstConnect = false;
-		}
+	switch (red::vigilar()) {
+	case red::Enlace::SeCayo:
+		ConfigureHBridge(0, 0);
+		ledCtrl.SetBlink(0, 255, 255, maxBrightness, ledWifiBlinkMs);
+		break;
+	case red::Enlace::Conectado:
 		ledCtrl.SetOff();
+		break;
+	case red::Enlace::Buscando:
+		break;
 	}
 }
 

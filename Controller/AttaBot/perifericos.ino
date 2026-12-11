@@ -140,18 +140,7 @@ void SetupIMU() {
 		return;
 	}
 
-	BiasStore store;
-	preferences.begin("attabot-config", true);
-	store.biasGyroX  = preferences.getInt("bias_gx", 0);
-	store.biasGyroY  = preferences.getInt("bias_gy", 0);
-	store.biasGyroZ  = preferences.getInt("bias_gz", 0);
-	store.biasAccelX = preferences.getInt("bias_ax", 0);
-	store.biasAccelY = preferences.getInt("bias_ay", 0);
-	store.biasAccelZ = preferences.getInt("bias_az", 0);
-	store.biasCPassX = preferences.getInt("bias_cx", 0);
-	store.biasCPassY = preferences.getInt("bias_cy", 0);
-	store.biasCPassZ = preferences.getInt("bias_cz", 0);
-	preferences.end();
+	BiasStore store = configuracion::cargarBiasIMU();
 
 	if (store.IsValid()) {
 		DebugSerialPrintln("Calibración válida encontrada en Preferences");

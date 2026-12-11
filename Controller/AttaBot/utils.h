@@ -1,5 +1,5 @@
-// Estructuras que todavia no tienen modulo: los sesgos de la IMU, los contadores
-// de encoder y el LED de estado. Tocan hardware o se llenan desde una
+// Estructuras que todavia no tienen modulo: los contadores de encoder y el LED
+// de estado. Tocan hardware o se llenan desde una
 // interrupcion, y pasan a sus modulos (configuracion, movimiento, indicadores)
 // cuando esos modulos tengan su .cpp.
 //
@@ -21,50 +21,7 @@
 #include "src/decision/reglas.h"
 #include "src/enjambre/reactiva.h"
 #include "src/conducta/estado.h"
-
-//******************************************************************************
-// Sesgos de giroscopo, acelerometro y magnetometro de la IMU.
-//
-// Se guardan en la NVS (namespace attabot-config) con SaveIMUBias y SetupIMU los
-// restaura en cada arranque.
-//******************************************************************************
-struct BiasStore {
-	int32_t biasGyroX  = 0;
-	int32_t biasGyroY  = 0;
-	int32_t biasGyroZ  = 0;
-	int32_t biasAccelX = 0;
-	int32_t biasAccelY = 0;
-	int32_t biasAccelZ = 0;
-	int32_t biasCPassX = 0;
-	int32_t biasCPassY = 0;
-	int32_t biasCPassZ = 0;
-
-	//**************************************************************************
-	// Dice si hay una calibracion guardada: alguno de los sesgos del giroscopo
-	// es distinto de cero.
-	//
-	// @return true si la calibracion es utilizable.
-	//**************************************************************************
-	bool IsValid() const {
-		return biasGyroX != 0 || biasGyroY != 0 || biasGyroZ != 0;
-	}
-
-	//**************************************************************************
-	// Pone todos los sesgos en cero.
-	//**************************************************************************
-	void Clear() {
-		biasGyroX  = 0;
-		biasGyroY  = 0;
-		biasGyroZ  = 0;
-		biasAccelX = 0;
-		biasAccelY = 0;
-		biasAccelZ = 0;
-		biasCPassX = 0;
-		biasCPassY = 0;
-		biasCPassZ = 0;
-	}
-};
-
+#include "src/configuracion/configuracion.h"
 
 //******************************************************************************
 // Contadores de encoder y velocidades de las ruedas.

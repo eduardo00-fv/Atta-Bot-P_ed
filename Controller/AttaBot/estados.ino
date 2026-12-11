@@ -21,7 +21,7 @@
 // retrocede primero.
 //******************************************************************************
 void StateWait() {
-	ArduinoOTA.handle();
+	red::atenderOTA();
 
 	if ((millis() - movement.previousMillis) >= instructionValue) {
 		movement.previousMillis = millis();
@@ -902,7 +902,7 @@ void loop() {
 #ifdef DebugSerial
 	ReadSerialCommands();
 #endif
-	if (WiFi.status() != WL_CONNECTED) {
+	if (!red::conectado()) {
 		return;
 	}
 	ReadUdpPackets();

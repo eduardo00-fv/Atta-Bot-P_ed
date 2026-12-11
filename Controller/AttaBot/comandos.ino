@@ -29,9 +29,7 @@ void SendMessage(IPAddress host, const char *message) {
 		Serial.println(message);
 	}
 #endif
-	udp.beginPacket(host, localPort);
-	udp.write(reinterpret_cast<const uint8_t *>(message), strlen(message));
-	udp.endPacket();
+	red::enviar(host, message);
 }
 
 //******************************************************************************
@@ -126,7 +124,7 @@ std::array<String, 6> SeparateCommand(const String &command, char delimiter) {
 //******************************************************************************
 void HandleConfig(const std::array<String, 6> &arguments) {
 	if (arguments[1] == "START") {
-		robots["Base"] = udp.remoteIP();
+		robots["Base"] = red::remitente();
 		IPAddress ipAddress;
 		ipAddress.fromString(arguments[2]);
 		robots["Broadcast"] = ipAddress;
@@ -151,7 +149,7 @@ void HandleConfig(const std::array<String, 6> &arguments) {
 		countMessages = 0;
 
 	} else if (arguments[1] == "SAVE") {
-		robots[arguments[2]] = udp.remoteIP();
+		robots[arguments[2]] = red::remitente();
 
 	} else if (arguments[1] == "ROBOTS") {
 		for (const auto &pair : robots) {
@@ -429,7 +427,7 @@ void HandleCheckObstacle(const std::array<String, 6> &arguments) {
 
 	String id = "-1";
 	for (const auto &pair : robots) {
-		if (pair.second.toString() == udp.remoteIP().toString()) {
+		if (pair.second.toString() == red::remitente().toString()) {
 			id = pair.first;
 			break;
 		}
@@ -965,9 +963,7 @@ void HandleNavConfig(const std::array<String, 6> &arguments) {
 			yawScale = newScale;
 			bool save = (arguments[3] == "SAVE");
 			if (save) {
-				preferences.begin("attabot-config", false);
-				preferences.putFloat("yaw_scale", yawScale);
-				preferences.end();
+				configuracion::guardarYawScale(yawScale);
 			}
 			char buf[70];
 			snprintf(buf, sizeof(buf), "NAV_CONFIG: yaw_scale=%.4f%s", yawScale,
@@ -1016,9 +1012,7 @@ void HandleSensorThreshold(const std::array<String, 6> &arguments) {
 			centralIRThreshold = newThr;
 			bool save = (arguments[3] == "SAVE");
 			if (save) {
-				preferences.begin("attabot-config", false);
-				preferences.putInt("ir_cen_thr", centralIRThreshold);
-				preferences.end();
+				configuracion::guardarUmbralIRCentral(centralIRThreshold);
 			}
 			char buf[80];
 			snprintf(buf, sizeof(buf), "SENSOR_THRESHOLD: C=%d%s", centralIRThreshold,
@@ -1554,9 +1548,7 @@ void HandleColorK(const std::array<String, 6> &arguments) {
 		}
 		colorMatchK = k;
 		if (arguments[2] == "SAVE") {
-			preferences.begin("attabot-config", false);
-			preferences.putFloat("color_k", colorMatchK);
-			preferences.end();
+			configuracion::guardarColorK(colorMatchK);
 		}
 	}
 	snprintf(buf, sizeof(buf), "COLOR_K: %.2f%s", colorMatchK,
@@ -1613,17 +1605,15 @@ void HandleGetYaw(const std::array<String, 6> &arguments) {
 // Lee un datagrama UDP, si hay, y lo despacha.
 //******************************************************************************
 void ReadUdpPackets() {
-	int packetBytes = udp.parsePacket();
-	if (!packetBytes) {
+	int packetBytes;
+	IPAddress origen;
+	const char *receivedPacket = red::recibir(packetBytes, origen);
+	if (!receivedPacket) {
 		return;
 	}
 
-	int len = udp.read(receivedPacket, sizeof(receivedPacket) - 1);
-	if (len > 0) {
-		receivedPacket[len] = 0;
-	}
 	DebugSerialPrintf("Recibidos %d bytes de %s: %s\n", packetBytes,
-	                  udp.remoteIP().toString().c_str(), receivedPacket);
+	                  origen.toString().c_str(), receivedPacket);
 
 	DispatchCommand(String(receivedPacket));
 }

@@ -5,31 +5,23 @@
 // porque su PWM se llevaba el reloj del LEDC y dejaba a los motores sin PWM; si
 // vuelve un servo, leer antes Controller/Readme.md.
 #include <Adafruit_APDS9960.h> // v1.3.1
-#include <ArduinoOTA.h>
 #include <FastLED.h>    // v3.10.5
 #include <ICM_20948.h>  // v1.3.2 — con ICM_20948_USE_DMP activo en ICM_20948_C.h
-#include <Preferences.h>
-#include <WiFi.h>
-#include <WiFiUdp.h>
 #include <Wire.h>
+
+#include "src/comun/depuracion.h"
+#include "src/configuracion/configuracion.h"
+#include "src/red/red.h"
 
 // ============================================================================
 // CONFIGURACIÓN DE DEBUG
 // ============================================================================
 
-// Descomentar solo para debug
-#define DebugSerial
+// DebugSerial y sus macros estan en src/comun/depuracion.h.
 #ifdef DebugSerial
-#define DebugSerialPrint(x) Serial.print(x)
-#define DebugSerialPrintln(x) Serial.println(x)
-#define DebugSerialPrintf(x, ...) Serial.printf(x, ##__VA_ARGS__)
 // Mientras se atiende un comando llegado por la consola serie, SendMessage
 // repite la respuesta por serie ademas de mandarla a la Base.
 bool serialReply = false;
-#else
-#define DebugSerialPrint(x)
-#define DebugSerialPrintln(x)
-#define DebugSerialPrintf(x, ...)
 #endif
 
 // ============================================================================
@@ -70,21 +62,7 @@ bool serialReply = false;
 // CONSTANTES DEL SISTEMA
 // ============================================================================
 
-// WiFi
-const char *ssid = "Atta-Bot";
-const char *password = "attabot1234";
-// Reconexion: cuanto se espera a que un intento conecte, cuantos intentos
-// fallidos disparan un reinicio completo de la radio, y las pausas que necesita.
-const unsigned long wifiConnectTimeoutMs = 10000;
-const int wifiMaxRetriesBeforeReset = 3;
-const unsigned long wifiRadioOffDelayMs = 500;
-const unsigned long wifiDisconnectDelayMs = 100;
-// WiFi.status() nunca devuelve wifiStatusUnknown; los codigos conocidos van de 0
-// a wifiStatusLastKnown.
-const uint8_t wifiStatusUnknown = 255;
-const uint8_t wifiStatusLastKnown = 6;
-const unsigned int localPort = 6060;
-char receivedPacket[255];
+// La red WiFi, el puerto UDP y la reconexion estan en src/red/.
 // WAIT y RANDOMW llegan en segundos.
 const int millisecondsPerSecond = 1000;
 // Al arrancar una conducta de enjambre cada robot espera esto por su id antes
@@ -624,9 +602,7 @@ PidController rightControl(kfPID, pidSpeed, samplingTimeS, minPWMValue,
 // Hardware
 Adafruit_APDS9960 frontSensor;
 CRGB leds[NUM_LEDS];
-WiFiUDP udp;
 ICM_20948_I2C imu;
-Preferences preferences;
 
 // Arranque: puerto serie, retardo al azar para no pedir IP todos a la vez,
 // reloj del bus I2C, refresco maximo del LED, espera tras arrancar el APDS9960 y
@@ -853,36 +829,32 @@ void LowBattery() {
 // Tambien informa por serie el id de chip.
 //******************************************************************************
 void InitializePPR() {
-	preferences.begin("attabot-config", false);
+	configuracion::Calibracion cal = configuracion::cargar(
+	    pulsesPerRev, centralIRThresholdDefault, colorMatchKDefault);
 
-	float storedPPR = preferences.getFloat("ppr", 0);
-
-	if (storedPPR == 0) {
-		preferences.putFloat("ppr", pulsesPerRev);
+	pulsesPerRev = cal.ppr;
+	if (cal.pprNuevo) {
 		DebugSerialPrintf("PPR inicial guardado: %.2f\n", pulsesPerRev);
 	} else {
-		pulsesPerRev = storedPPR;
 		DebugSerialPrintf("PPR cargado desde memoria: %.2f\n", pulsesPerRev);
 	}
 
 	UpdateMillimetersPerPulse();
 
-	yawScale = preferences.getFloat("yaw_scale", 1.0f);
+	yawScale = cal.yawScale;
 	DebugSerialPrintf("Yaw scale: %.4f\n", yawScale);
 
-	centralIRThreshold = preferences.getInt("ir_cen_thr", centralIRThresholdDefault);
+	centralIRThreshold = cal.umbralIRCentral;
 	DebugSerialPrintf("Umbral IR central: %d\n", centralIRThreshold);
 
-	colorWbR = preferences.getUShort("cwb_r", 0);
-	colorWbG = preferences.getUShort("cwb_g", 0);
-	colorWbB = preferences.getUShort("cwb_b", 0);
-	colorMatchK = preferences.getFloat("color_k", colorMatchKDefault);
+	colorWbR = cal.wbR;
+	colorWbG = cal.wbG;
+	colorWbB = cal.wbB;
+	colorMatchK = cal.colorK;
 	DebugSerialPrintf("Umbral de color k: %.2f\n", colorMatchK);
 	DebugSerialPrintf("Balance de blancos del color: %u/%u/%u%s\n", colorWbR,
 	                  colorWbG, colorWbB,
 	                  (colorWbR && colorWbG && colorWbB) ? "" : " (SIN CALIBRAR)");
-
-	preferences.end();
 
 	uint64_t chipid = ESP.getEfuseMac();
 	DebugSerialPrintf("Robot Chip ID: %04X%08X\n", (uint16_t)(chipid >> 32),
@@ -900,11 +872,7 @@ void SaveColorWhiteBalance(uint16_t r, uint16_t g, uint16_t b) {
 	colorWbR = r;
 	colorWbG = g;
 	colorWbB = b;
-	preferences.begin("attabot-config", false);
-	preferences.putUShort("cwb_r", r);
-	preferences.putUShort("cwb_g", g);
-	preferences.putUShort("cwb_b", b);
-	preferences.end();
+	configuracion::guardarBalanceBlancos(r, g, b);
 	DebugSerialPrintf("Balance de blancos guardado: %u/%u/%u\n", r, g, b);
 }
 
@@ -917,9 +885,7 @@ void SaveColorWhiteBalance(uint16_t r, uint16_t g, uint16_t b) {
 // @param newPPR Pulsos por revolucion de rueda.
 //******************************************************************************
 void SavePPR(float newPPR) {
-	preferences.begin("attabot-config", false);
-	preferences.putFloat("ppr", newPPR);
-	preferences.end();
+	configuracion::guardarPPR(newPPR);
 	DebugSerialPrintf("PPR guardado permanentemente: %.2f\n", newPPR);
 }
 
@@ -931,16 +897,11 @@ void SavePPR(float newPPR) {
 // quedan las de fabrica.
 //******************************************************************************
 void InitializePID() {
-	const int nvsMissingInt = -1;
-	const float nvsMissingFloat = -1.0f;
-	preferences.begin("attabot-config", false);
-	int   savedRes = preferences.getInt  ("pid_res", nvsMissingInt);
-	float kp       = preferences.getFloat("pid_kp",  nvsMissingFloat);
-	float ki       = preferences.getFloat("pid_ki",  nvsMissingFloat);
-	float kd       = preferences.getFloat("pid_kd",  nvsMissingFloat);
-	preferences.end();
+	int savedRes;
+	float kp, ki, kd;
+	configuracion::EstadoPID pid = configuracion::cargarPID(pwm_resolution, kp, ki, kd, savedRes);
 
-	if (kp > 0.0f && savedRes == pwm_resolution) {
+	if (pid == configuracion::EstadoPID::Valido) {
 		leftControl.pidConst.kp  = kp;
 		leftControl.pidConst.ki  = ki;
 		leftControl.pidConst.kd  = kd;
@@ -949,7 +910,7 @@ void InitializePID() {
 		rightControl.pidConst.kd = kd;
 		DebugSerialPrintf("PID cargado desde flash: Kp=%.2f Ki=%.2f Kd=%.3f\n", kp, ki, kd);
 	} else {
-		if (kp > 0.0f && savedRes != pwm_resolution) {
+		if (pid == configuracion::EstadoPID::OtraResolucion) {
 			DebugSerialPrintf("PID en flash descartado: guardado con %d-bit, actual %d-bit\n",
 			                  savedRes, pwm_resolution);
 		}
@@ -966,12 +927,7 @@ void InitializePID() {
 // @param kd Ganancia derivativa.
 //******************************************************************************
 void SavePID(float kp, float ki, float kd) {
-	preferences.begin("attabot-config", false);
-	preferences.putInt  ("pid_res", pwm_resolution);
-	preferences.putFloat("pid_kp",  kp);
-	preferences.putFloat("pid_ki",  ki);
-	preferences.putFloat("pid_kd",  kd);
-	preferences.end();
+	configuracion::guardarPID(pwm_resolution, kp, ki, kd);
 	DebugSerialPrintf("PID guardado (%d-bit): Kp=%.2f Ki=%.2f Kd=%.3f\n",
 	                  pwm_resolution, kp, ki, kd);
 }
@@ -985,17 +941,7 @@ void SavePID(float kp, float ki, float kd) {
 // @param store Sesgos a guardar.
 //******************************************************************************
 void SaveIMUBias(BiasStore* store) {
-	preferences.begin("attabot-config", false);
-	preferences.putInt("bias_gx", store->biasGyroX);
-	preferences.putInt("bias_gy", store->biasGyroY);
-	preferences.putInt("bias_gz", store->biasGyroZ);
-	preferences.putInt("bias_ax", store->biasAccelX);
-	preferences.putInt("bias_ay", store->biasAccelY);
-	preferences.putInt("bias_az", store->biasAccelZ);
-	preferences.putInt("bias_cx", store->biasCPassX);
-	preferences.putInt("bias_cy", store->biasCPassY);
-	preferences.putInt("bias_cz", store->biasCPassZ);
-	preferences.end();
+	configuracion::guardarBiasIMU(*store);
 	DebugSerialPrintln("Bias IMU guardados en Preferences");
 }
 
@@ -1078,12 +1024,8 @@ void setup() {
 	DebugSerialPrintln("[4] I2C OK");
 
 	DebugSerialPrintln("[5] Inicializando WiFi...");
-	WiFi.mode(WIFI_STA);
-	String hostname = "AttaBot-" + String((uint32_t)ESP.getEfuseMac(), HEX);
-	WiFi.setHostname(hostname.c_str());
-
-	DebugSerialPrintf("Iniciando WiFi con hostname: %s\n", hostname.c_str());
-	WiFi.begin(ssid, password);
+	String hostname = red::nombreHost();
+	red::iniciar(hostname);
 	DebugSerialPrintln("[5] WiFi iniciado");
 
 	DebugSerialPrintln("[6] Inicializando LEDs...");
@@ -1094,11 +1036,7 @@ void setup() {
 	DebugSerialPrintln("[6] LEDs OK");
 
 	DebugSerialPrintln("[7] Inicializando OTA y UDP...");
-	ArduinoOTA.setHostname(hostname.c_str());
-	ArduinoOTA.begin();
-
-	udp.begin(localPort);
-	DebugSerialPrintf("El servidor UDP se inició en el puerto: %u\n", localPort);
+	red::iniciarServicios(hostname);
 	DebugSerialPrintln("[7] OTA y UDP OK");
 
 	DebugSerialPrintln("[8] Configurando encoders...");
