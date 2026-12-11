@@ -16,16 +16,20 @@ seguir con la etapa 3, que es la primera que cambia el código por dentro.
 1. `Controller/tests/correr.sh` en verde.
 2. `secretos.h` en la máquina del lab (`cp secretos.ejemplo.h secretos.h` y
    completarlo). Sin él, B no compila.
-3. Compilar los dos y anotar el tamaño:
+3. Compilar los dos **sin subir** y anotar el tamaño (`Sketch uses ...`). Cada
+   uno queda en su carpeta `build/`, que es donde lo busca `OTA.py`:
 
    ```sh
+   FQBN=esp32:esp32:esp32:PartitionScheme=min_spiffs
    git worktree add /tmp/attabot-A d42f176
-   cd /tmp/attabot-A/Controller/AttaBot && python3 OTA.py --build <n>    # A
-   cd <repo>/Controller/AttaBot && python3 OTA.py --build <n>            # B
+   cd /tmp/attabot-A/Controller/AttaBot && arduino-cli compile --fqbn $FQBN --build-path build .   # A
+   cd <repo>/Controller/AttaBot && arduino-cli compile --fqbn $FQBN --build-path build .           # B
    ```
 
-   `<n>` es el último número de la IP del robot (101 = .101). A todavía tiene
-   la red dentro del código, así que compila sin `secretos.h`.
+   A todavía tiene la red dentro del código, así que compila sin `secretos.h`.
+   En el lab se sube lo ya compilado con `python3 OTA.py <n>` desde la carpeta
+   de A o de B; `<n>` es el último número de la IP del robot (101 = .101). Si
+   el robot no tiene A al llegar, subirlo primero.
 4. Elegir el robot: uno con la calibración al día (PPR, yaw, color) y la tapa
    de 76 mm. Anotar su id y su IP.
 
