@@ -21,6 +21,7 @@ const unsigned int puerto = 6060;
 enum class Enlace {
 	Buscando,   // sin red, intentando conectar
 	SeCayo,     // primera vuelta sin red (ver la nota de vigilar)
+	Volvio,     // primera vuelta con red despues de un SeCayo
 	Conectado
 };
 
@@ -67,7 +68,11 @@ bool conectado();
 // toda la sesion: una caida a media corrida no frenaba el robot, que seguia
 // con el ultimo PWM porque loop() no llega al control sin red.
 //
-// @return Buscando, SeCayo o Conectado.
+// Volvio sale una sola vez, en la primera vuelta con red despues de un SeCayo,
+// y despues Conectado. Un arranque que conecta durante el setup no pasa por
+// SeCayo, asi que tampoco da Volvio.
+//
+// @return Buscando, SeCayo, Volvio o Conectado.
 //******************************************************************************
 Enlace vigilar();
 

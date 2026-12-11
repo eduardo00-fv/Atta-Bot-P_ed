@@ -130,6 +130,7 @@ Enlace vigilar() {
 		return enlace;
 	}
 
+	bool volvio = wifiConnecting;
 	wifiConnecting = false;
 	static bool firstConnect = true;
 	if (firstConnect) {
@@ -144,7 +145,7 @@ Enlace vigilar() {
 		DebugSerialPrintln("=======================");
 		firstConnect = false;
 	}
-	return Enlace::Conectado;
+	return volvio ? Enlace::Volvio : Enlace::Conectado;
 }
 
 void enviar(IPAddress host, const char *mensaje) {

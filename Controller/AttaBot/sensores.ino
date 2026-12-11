@@ -114,10 +114,14 @@ void ReadColorRaw(uint16_t &r, uint16_t &g, uint16_t &b, uint16_t &c) {
 }
 
 //******************************************************************************
-// Reacciona a la red: al caerse frena los motores y parpadea en cian; con red
-// apaga el LED. La vigilancia y la reconexion son de red::vigilar(). Frenar
+// Reacciona a la red: al caerse frena los motores y parpadea en cian; al volver
+// apaga el parpadeo. La vigilancia y la reconexion son de red::vigilar(). Frenar
 // importa: sin red loop() no llega al control de motores, y sin este freno el
 // robot seguiria con el ultimo PWM.
+//
+// Con red no toca el LED. Hasta el 2026-12-11 lo apagaba en cada vuelta, y lo
+// que se pinta una sola vez (la opinion de DECIDE, el verde de OBJECT_FOUND,
+// los avisos de la IMU y del APDS) duraba una vuelta del loop.
 //******************************************************************************
 void WiFiStatus() {
 	switch (red::vigilar()) {
@@ -125,9 +129,10 @@ void WiFiStatus() {
 		ConfigureHBridge(0, 0);
 		ledCtrl.SetBlink(0, 255, 255, maxBrightness, ledWifiBlinkMs);
 		break;
-	case red::Enlace::Conectado:
+	case red::Enlace::Volvio:
 		ledCtrl.SetOff();
 		break;
+	case red::Enlace::Conectado:
 	case red::Enlace::Buscando:
 		break;
 	}

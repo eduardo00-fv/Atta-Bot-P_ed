@@ -35,8 +35,11 @@ int main() {
 	red::vigilar();
 	CHECK(WiFi.begins == 4);
 
-	// Conecta.
+	// Conecta: avisa la vuelta una sola vez y despues queda Conectado. Quien
+	// llama apaga el LED solo con Volvio; con Conectado no lo toca.
 	WiFi.estado = WL_CONNECTED;
+	CHECK(red::vigilar() == Enlace::Volvio);
+	CHECK(red::vigilar() == Enlace::Conectado);
 	CHECK(red::vigilar() == Enlace::Conectado);
 	CHECK(red::conectado());
 
@@ -52,6 +55,7 @@ int main() {
 	red::vigilar();
 	CHECK(WiFi.apagados == apagadosAntes);
 	WiFi.estado = WL_CONNECTED;
+	CHECK(red::vigilar() == Enlace::Volvio);
 	CHECK(red::vigilar() == Enlace::Conectado);
 	WiFi.estado = WL_DISCONNECTED;
 	CHECK(red::vigilar() == Enlace::SeCayo);
