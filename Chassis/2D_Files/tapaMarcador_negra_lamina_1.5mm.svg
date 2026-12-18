@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="323.000mm" height="244.000mm" viewBox="0 0 323.000 244.000">
+  <rect x="5.000" y="5.000" width="76.000" height="76.000" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 30.333,17.667 L 55.667,17.667 L 55.667,30.333 L 43.000,30.333 L 43.000,55.667 L 68.333,55.667 L 68.333,68.333 L 30.333,68.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 55.667,30.333 L 68.333,30.333 L 68.333,43.000 L 55.667,43.000 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="23.500" cy="11.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="62.500" cy="11.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="23.500" cy="75.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="62.500" cy="75.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <rect x="84.000" y="5.000" width="76.000" height="76.000" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 96.667,17.667 L 122.000,17.667 L 122.000,30.333 L 134.667,30.333 L 134.667,43.000 L 96.667,43.000 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 134.667,17.667 L 147.333,17.667 L 147.333,30.333 L 134.667,30.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 134.667,43.000 L 147.333,43.000 L 147.333,68.333 L 134.667,68.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="102.500" cy="11.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="141.500" cy="11.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="102.500" cy="75.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="141.500" cy="75.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <rect x="163.000" y="5.000" width="76.000" height="76.000" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 175.667,17.667 L 201.000,17.667 L 201.000,30.333 L 175.667,30.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 213.667,30.333 L 226.333,30.333 L 226.333,55.667 L 201.000,55.667 L 201.000,43.000 L 213.667,43.000 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 201.000,55.667 L 201.000,68.333 L 175.667,68.333 L 175.667,55.667 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="181.500" cy="11.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="220.500" cy="11.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="181.500" cy="75.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="220.500" cy="75.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <rect x="242.000" y="5.000" width="76.000" height="76.000" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 254.667,17.667 L 267.333,17.667 L 267.333,30.333 L 254.667,30.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 280.000,17.667 L 292.667,17.667 L 292.667,30.333 L 280.000,30.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 292.667,30.333 L 305.333,30.333 L 305.333,68.333 L 280.000,68.333 L 280.000,55.667 L 292.667,55.667 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 254.667,43.000 L 280.000,43.000 L 280.000,55.667 L 254.667,55.667 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="260.500" cy="11.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="299.500" cy="11.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="260.500" cy="75.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="299.500" cy="75.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <rect x="5.000" y="84.000" width="76.000" height="76.000" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 17.667,96.667 L 43.000,96.667 L 43.000,109.333 L 30.333,109.333 L 30.333,134.667 L 17.667,134.667 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 55.667,96.667 L 68.333,96.667 L 68.333,109.333 L 55.667,109.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 30.333,134.667 L 43.000,134.667 L 43.000,122.000 L 68.333,122.000 L 68.333,147.333 L 30.333,147.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="23.500" cy="90.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="62.500" cy="90.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="23.500" cy="154.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="62.500" cy="154.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <rect x="84.000" y="84.000" width="76.000" height="76.000" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 96.667,96.667 L 109.333,96.667 L 109.333,109.333 L 96.667,109.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 109.333,109.333 L 147.333,109.333 L 147.333,147.333 L 134.667,147.333 L 134.667,122.000 L 122.000,122.000 L 122.000,147.333 L 96.667,147.333 L 96.667,134.667 L 109.333,134.667 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="102.500" cy="90.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="141.500" cy="90.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="102.500" cy="154.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="141.500" cy="154.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <rect x="163.000" y="84.000" width="76.000" height="76.000" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 201.000,96.667 L 213.667,96.667 L 213.667,109.333 L 226.333,109.333 L 226.333,122.000 L 213.667,122.000 L 213.667,147.333 L 201.000,147.333 L 201.000,134.667 L 188.333,134.667 L 188.333,147.333 L 175.667,147.333 L 175.667,122.000 L 201.000,122.000 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="181.500" cy="90.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="220.500" cy="90.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="181.500" cy="154.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="220.500" cy="154.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <rect x="242.000" y="84.000" width="76.000" height="76.000" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 254.667,96.667 L 280.000,96.667 L 280.000,109.333 L 254.667,109.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 280.000,109.333 L 292.667,109.333 L 292.667,96.667 L 305.333,96.667 L 305.333,134.667 L 292.667,134.667 L 292.667,122.000 L 280.000,122.000 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 292.667,134.667 L 292.667,147.333 L 280.000,147.333 L 280.000,134.667 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="260.500" cy="90.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="299.500" cy="90.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="260.500" cy="154.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="299.500" cy="154.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <rect x="5.000" y="163.000" width="76.000" height="76.000" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 55.667,175.667 L 68.333,175.667 L 68.333,226.333 L 55.667,226.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 17.667,188.333 L 43.000,188.333 L 43.000,201.000 L 17.667,201.000 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 30.333,213.667 L 43.000,213.667 L 43.000,226.333 L 30.333,226.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="23.500" cy="169.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="62.500" cy="169.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="23.500" cy="233.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="62.500" cy="233.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <rect x="84.000" y="163.000" width="76.000" height="76.000" fill="none" stroke="red" stroke-width="0.01"/>
+  <path d="M 96.667,175.667 L 147.333,175.667 L 147.333,188.333 L 109.333,188.333 L 109.333,213.667 L 134.667,213.667 L 134.667,226.333 L 96.667,226.333 Z" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="102.500" cy="169.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="141.500" cy="169.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="102.500" cy="233.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+  <circle cx="141.500" cy="233.000" r="1.600" fill="none" stroke="red" stroke-width="0.01"/>
+</svg>
