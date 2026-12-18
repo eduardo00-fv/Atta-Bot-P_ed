@@ -14,6 +14,13 @@ import numpy as np
 import readline
 from datetime import datetime
 
+# drawFrameAxes avisa en cada cuadro cuando los ejes dibujados de un marcador se
+# salen de la imagen (marcador cerca del borde). El aviso tapaba la línea de
+# comandos de la consola; los errores de OpenCV se siguen mostrando. Nivel 2 =
+# ERROR. cv2.setLogLevel está en 4.12 (el .venv de la Base) y en 4.13;
+# cv2.utils.logging no existe en 4.12.
+cv2.setLogLevel(2)
+
 # GUI opcional: se usa cuando la Base arranca desde AttaBot_GUI.launch(). La
 # variable de entorno de arriba fuerza xcb porque cv2 no trae plugin de Wayland.
 _gui_instance = None
