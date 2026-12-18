@@ -3022,8 +3022,20 @@ class Base(object):
                     self.log(f'{name} {parts[2]}: {parts[3]} (q={parts[4]}, '
                              f'oyó {parts[5]}, ronda {parts[6]}, cambios {parts[7]})')
 
-            elif command in ('CHECK_OBSTACLE', 'OPINION'):
-                # Broadcasts entre robots; OPINION ya quedó en el log de consola.
+            elif command == 'OPINION':
+                # Broadcast entre robots de DECIDE; ya quedó en el log de consola.
+                # En la simulación no hay broadcast (cada robot es un puerto de
+                # 127.0.0.1): el robot se lo manda a la Base y la Base lo reenvía
+                # a los demás, como LEADER_POSITION. El filtro de alcance y de
+                # pérdida lo aplica cada receptor.
+                if self.simMode and len(parts) >= 2:
+                    for robot in self.robots.values():
+                        if robot.id != parts[1] and robot.IP:
+                            self.sendInstruction(robot.IP, [message], False)
+                return
+
+            elif command == 'CHECK_OBSTACLE':
+                # Broadcast entre robots.
                 return
 
             else:
