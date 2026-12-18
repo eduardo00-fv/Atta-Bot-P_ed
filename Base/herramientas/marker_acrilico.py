@@ -48,6 +48,10 @@ Modo --tapa (la tapa del robot ES el marcador):
   el anillo exterior negro. La base es la tapa del DXF del chasis en acrílico
   blanco de 1.5mm; el blanco que sobra alrededor (12mm a los lados) es la quiet
   zone. Al desplegar: marker_size_mm = 76 para TODOS, el 0 incluido.
+  Si está ezdxf, escribe también el .DXF (mm) al lado del SVG.
+
+Las láminas (--sheet, --tapa) salen listas para el láser: líneas de
+CUT_STROKE_MM (hairline) y un contorno por región blanca, sin bordes repetidos.
 """
 import os
 import sys
@@ -66,6 +70,11 @@ MODULES = 6  # DICT_4X4: 4x4 datos + 1 módulo de borde negro por lado
 TAPA_SIZE = 76.0
 TAPA_SCREWS = [(18.5, 6.0), (57.5, 6.0), (18.5, 70.0), (57.5, 70.0)]
 TAPA_SCREW_D = 3.2
+# Grosor de las líneas de corte y grabado, en mm. El láser solo corta como vector
+# las líneas "hairline" (0.01-0.025 mm según la máquina): una de 0.1 mm la toma
+# como relleno y la graba, o no la corta. Corrección del LAIMI a los primeros
+# planos, que tenían 0.1 mm.
+CUT_STROKE_MM = 0.01
 
 
 def markerMatrix(markerId):
@@ -100,7 +109,7 @@ def svgHeader(side):
             f'viewBox="0 0 {side:.3f} {side:.3f}">\n')
 
 
-def rect(x, y, w, h, fill, stroke="none", strokeWidth=0.1):
+def rect(x, y, w, h, fill, stroke="none", strokeWidth=CUT_STROKE_MM):
     s = f'  <rect x="{x:.3f}" y="{y:.3f}" width="{w:.3f}" height="{h:.3f}" fill="{fill}"'
     if stroke != "none":
         s += f' stroke="{stroke}" stroke-width="{strokeWidth}"'
@@ -122,6 +131,74 @@ def whiteRuns(black):
             else:
                 c += 1
     return runs
+
+
+def whiteContours(black):
+    """Contornos de corte de las regiones blancas, uno por región.
+
+    Cortar cada celda o corrida por separado pasa el láser dos veces por los bordes
+    compartidos, que se queman y ensanchan. Acá cada región blanca (conexión-4) sale
+    como un solo polígono que la rodea en sentido horario; dos celdas que se tocan
+    solo en una esquina quedan en contornos aparte. Si una región encerrara una isla
+    negra, el borde de la isla sale como otro contorno.
+
+    Parámetros:
+    - black (ndarray): matriz NxN, True = módulo negro.
+
+    Retorna:
+    - list: polígonos, cada uno una lista de vértices (col, fila) en módulos.
+    """
+    n = black.shape[0]
+    white = lambda r, c: 0 <= r < n and 0 <= c < n and not black[r, c]
+    salen = {}
+    for r in range(n):
+        for c in range(n):
+            if not white(r, c):
+                continue
+            # lados que dan a negro o al exterior, con la celda a la derecha
+            if not white(r - 1, c):
+                salen.setdefault((c, r), []).append((c + 1, r))
+            if not white(r, c + 1):
+                salen.setdefault((c + 1, r), []).append((c + 1, r + 1))
+            if not white(r + 1, c):
+                salen.setdefault((c + 1, r + 1), []).append((c, r + 1))
+            if not white(r, c - 1):
+                salen.setdefault((c, r + 1), []).append((c, r))
+    contornos = []
+    while salen:
+        inicio = next(iter(salen))
+        poly, prev, actual = [inicio], None, inicio
+        while True:
+            opciones = salen[actual]
+            if prev is None or len(opciones) == 1:
+                sig = opciones[0]
+            else:
+                # en una esquina compartida, doblar a la derecha: cierra la región
+                # propia en vez de cruzar a la vecina en diagonal
+                dx, dy = actual[0] - prev[0], actual[1] - prev[1]
+                sig = next((o for o in opciones
+                            if (o[0] - actual[0], o[1] - actual[1]) == (-dy, dx)),
+                           opciones[0])
+            opciones.remove(sig)
+            if not opciones:
+                del salen[actual]
+            prev, actual = actual, sig
+            if actual == inicio:
+                break
+            poly.append(actual)
+        # sacar los vértices intermedios de los tramos rectos
+        k = len(poly)
+        contornos.append([poly[i] for i in range(k)
+                          if (poly[i][0] - poly[i - 1][0]) * (poly[(i + 1) % k][1] - poly[i][1])
+                          != (poly[i][1] - poly[i - 1][1]) * (poly[(i + 1) % k][0] - poly[i][0])])
+    return contornos
+
+
+def cutPath(x, y, module, poly):
+    """Polígono de CORTE (rojo, hairline) a partir de vértices en módulos."""
+    pts = ' L '.join(f'{x + c * module:.3f},{y + r * module:.3f}' for c, r in poly)
+    return (f'  <path d="M {pts} Z" fill="none" stroke="red" '
+            f'stroke-width="{CUT_STROKE_MM}"/>\n')
 
 
 def generateMarker(markerId, size):
@@ -152,7 +229,7 @@ def generateMarker(markerId, size):
 def cutRect(x, y, w, h):
     """Rectángulo de CORTE: contorno rojo hairline, sin relleno."""
     return (f'  <rect x="{x:.3f}" y="{y:.3f}" width="{w:.3f}" height="{h:.3f}" '
-            f'fill="none" stroke="red" stroke-width="0.1"/>\n')
+            f'fill="none" stroke="red" stroke-width="{CUT_STROKE_MM}"/>\n')
 
 
 def engraveText(x, y, text, sizeMm=5.0):
@@ -194,7 +271,7 @@ def generateSheet(ids, size, gap=3.0, margin=5.0):
         svg += cutRect(x, y, base, base)
         svg += (f'  <rect x="{x + module:.3f}" y="{y + module:.3f}" '
                 f'width="{size:.3f}" height="{size:.3f}" fill="none" '
-                f'stroke="blue" stroke-width="0.1"/>\n')
+                f'stroke="blue" stroke-width="{CUT_STROKE_MM}"/>\n')
         svg += engraveText(x + base / 2, y + base / 2, f'id {markerId}')
 
     # Bloque inferior: capas negras caladas (id grabado en el borde inferior,
@@ -205,9 +282,8 @@ def generateSheet(ids, size, gap=3.0, margin=5.0):
         y = yBlack + (i // cols) * (size + gap)
         black = markerMatrix(markerId)
         svg += cutRect(x, y, size, size)
-        for r, c0, length in whiteRuns(black):
-            svg += cutRect(x + c0 * module, y + r * module,
-                           length * module, module)
+        for poly in whiteContours(black):
+            svg += cutPath(x, y, module, poly)
         svg += engraveText(x + size / 2, y + size - module / 2 + 1.5,
                            f'id {markerId}', 4.0)
         islands = blackIslands(black)
@@ -241,17 +317,21 @@ def generateTapaSheet(ids, size, gap=3.0, margin=5.0):
            f'width="{sheetW:.3f}mm" height="{sheetH:.3f}mm" '
            f'viewBox="0 0 {sheetW:.3f} {sheetH:.3f}">\n')
     islandsAll = {}
+    polys, circles = [], []           # para el DXF, en mm con y hacia abajo
     for i, markerId in enumerate(ids):
         x = margin + (i % cols) * (size + gap)
         y = margin + (i // cols) * (size + gap)
         black = np.rot90(markerMatrix(markerId))
         svg += cutRect(x, y, size, size)
-        for r, c0, length in whiteRuns(black):
-            svg += cutRect(x + c0 * module, y + r * module, length * module, module)
+        polys.append([(x, y), (x + size, y), (x + size, y + size), (x, y + size)])
+        for poly in whiteContours(black):
+            svg += cutPath(x, y, module, poly)
+            polys.append([(x + c * module, y + r * module) for c, r in poly])
         for hx, hy in TAPA_SCREWS:
+            circles.append((x + hx, y + hy))
             svg += (f'  <circle cx="{x + hx:.3f}" cy="{y + hy:.3f}" '
                     f'r="{TAPA_SCREW_D / 2:.3f}" fill="none" stroke="red" '
-                    f'stroke-width="0.1"/>\n')
+                    f'stroke-width="{CUT_STROKE_MM}"/>\n')
         islands = blackIslands(black)
         if islands:
             islandsAll[markerId] = islands
@@ -259,6 +339,18 @@ def generateTapaSheet(ids, size, gap=3.0, margin=5.0):
     path = os.path.join(OUTDIR, f'sheet_tapas_negro_{size:.0f}mm.svg')
     with open(path, 'w') as f:
         f.write(svg)
+    try:
+        import ezdxf
+    except ImportError:
+        print('(sin ezdxf no se escribe el .DXF: uv run --with ezdxf ...)')
+    else:
+        doc = ezdxf.new('R2010', units=ezdxf.units.MM)
+        msp = doc.modelspace()
+        for poly in polys:                       # el DXF tiene y hacia arriba
+            msp.add_lwpolyline([(px, sheetH - py) for px, py in poly], close=True)
+        for cx, cy in circles:
+            msp.add_circle((cx, sheetH - cy), TAPA_SCREW_D / 2)
+        doc.saveas(path[:-4] + '.DXF')
     return path, sheetW, sheetH, islandsAll
 
 
@@ -307,9 +399,9 @@ def main():
         for markerId, cells in islands.items():
             print(f"  Aviso: marker {markerId}: {len(cells)} celda(s) SUELTA(S) al "
                   f"calar {cells} — recogerlas de la cama y pegarlas aparte")
-        print("Antes de mandar a cortar: revisar en Inkscape, unir huecos "
-              "adyacentes con Trayecto→Unión,\ny convertir los textos azules a "
-              "trayectos si el servicio lo pide.")
+        print("Los huecos ya van unidos (un contorno por región). Antes de mandar "
+              "a cortar: convertir\nlos textos azules a trayectos si el servicio "
+              "lo pide.")
         return
 
     for markerId in a.ids:
