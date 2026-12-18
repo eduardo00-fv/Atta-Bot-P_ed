@@ -37,6 +37,24 @@ void StateWait() {
 }
 
 //******************************************************************************
+// Cierra un MOVE o TURN que termino bien.
+//
+// Si es un paso de una evasion (hay un RESUME_AFTER_EVASION en la cola), el
+// MOVE o TURN que el obstaculo corto sigue guardado en intContext para que
+// RESUME lo retome; solo se limpia el registro de obstaculos, como pasaba antes
+// al leer la siguiente instruccion. Antes se borraba intContext al terminar el
+// primer paso de la evasion y RESUME no encontraba nada: el robot evadia y se
+// quedaba quieto (lab 18-12, MOVE|640 con una caja enfrente).
+//******************************************************************************
+void TerminarPasoOInstruccion() {
+	if (resumeScheduled) {
+		obstacles.Clear();
+	} else {
+		intContext.Clear();
+	}
+}
+
+//******************************************************************************
 // Avanza instructionValue mm en linea recta.
 //
 // Si un sensor ve un obstaculo a mitad de camino, guarda en intContext cuanto
@@ -50,7 +68,7 @@ void StateMove() {
 	if (movementReady) {
 		MessageDebugf("DEBUG: -1, ID: %s, Movimiento completado",
 		              robotID.c_str());
-		intContext.Clear();
+		TerminarPasoOInstruccion();
 		isEvading = false;
 		state = STOP;
 
@@ -186,7 +204,7 @@ void StateTurn() {
 
 	if (movementReady) {
 		MessageDebugf("DEBUG: -1, ID: %s, Giro completado", robotID.c_str());
-		intContext.Clear();
+		TerminarPasoOInstruccion();
 		isEvading = false;
 		state = STOP;
 
@@ -323,6 +341,14 @@ void StateReadInstruction() {
 		instructionValue = fsmInstruction[1];
 		state = static_cast<RobotState>(fsmInstruction[0]);
 		direction = instructionValue > 0 ? '+' : '-';
+		// Cada movimiento arranca con los contadores del lazo en cero. WAIT ya
+		// lo hace, pero la evasion (ACTIVE_EVASION) y el retroceso de la
+		// busqueda saltan directo aca: el REVERSE veia los ~300 mm del MOVE
+		// cortado, se daba por terminado en el primer ciclo y no retrocedia
+		// (lab 18-12). No toca la odometria del EKF ni previousMillis.
+		if (state == MOVE || state == TURN || state == REVERSE) {
+			ResetPID();
+		}
 		if (state == TURN || state == MOVE) {
 			MessageDebugf("DEBUG: -1, ID: %s, READ: estado=%d valor=%.2f (quedan %d)",
 			              robotID.c_str(), (int)state, instructionValue,
