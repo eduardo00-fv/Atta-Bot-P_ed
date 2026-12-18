@@ -2262,6 +2262,16 @@ class Base(object):
             if len(foundRobots) < self.numRobots:
                 foundRobots, _ = self.searchRobotsAruco(self.robotsConfig)
 
+                # Con más marcadores que numRobots a la vista se quedan los de id
+                # más bajo. Antes el == no se cumplía y en el cuadro siguiente el <
+                # tampoco, así que la corrida arrancaba sin robots configurados.
+                if len(foundRobots) > self.numRobots:
+                    ordenados = sorted(foundRobots, key=int)
+                    foundRobots = set(ordenados[:self.numRobots])
+                    print(f"[Búsqueda] Se ven {len(ordenados)} robots y numRobots es "
+                          f"{self.numRobots}: quedan {ordenados[:self.numRobots]}, "
+                          f"fuera {ordenados[self.numRobots:]}")
+
                 if time.time() - lastStatusTime >= STATUS_PRINT_INTERVAL_S:
                     lastStatusTime = time.time()
                     visible = list(self.currentArucoDetections.keys())
