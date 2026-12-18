@@ -70,11 +70,13 @@ MODULES = 6  # DICT_4X4: 4x4 datos + 1 módulo de borde negro por lado
 TAPA_SIZE = 76.0
 TAPA_SCREWS = [(18.5, 6.0), (57.5, 6.0), (18.5, 70.0), (57.5, 70.0)]
 TAPA_SCREW_D = 3.2
-# Grosor de las líneas de corte y grabado, en mm. El láser solo corta como vector
-# las líneas "hairline" (0.01-0.025 mm según la máquina): una de 0.1 mm la toma
-# como relleno y la graba, o no la corta. Corrección del LAIMI a los primeros
-# planos, que tenían 0.1 mm.
-CUT_STROKE_MM = 0.01
+# Grosor de las líneas de corte y marcado, en mm. El LAIMI (TEC) pide en sus
+# "Condiciones del servicio" de corte láser (rev. 2024-01-19): solo PDF, corte en
+# rojo RGB #FF0000 y marcado en azul #0000FF, de 0.002 pt (Illustrator), 0.025 mm
+# (AutoCAD) o 0.05 mm (SolidWorks); sin líneas dobles ni ocultas. Con más grosor
+# no garantizan el corte (los primeros planos tenían 0.1 mm y los devolvieron).
+# Se usa el más fino de la tabla, que cumple con cualquiera de los tres.
+CUT_STROKE_MM = 0.002 * 25.4 / 72
 
 
 def markerMatrix(markerId):
@@ -112,7 +114,7 @@ def svgHeader(side):
 def rect(x, y, w, h, fill, stroke="none", strokeWidth=CUT_STROKE_MM):
     s = f'  <rect x="{x:.3f}" y="{y:.3f}" width="{w:.3f}" height="{h:.3f}" fill="{fill}"'
     if stroke != "none":
-        s += f' stroke="{stroke}" stroke-width="{strokeWidth}"'
+        s += f' stroke="{stroke}" stroke-width="{strokeWidth:.5f}"'
     return s + '/>\n'
 
 
@@ -198,7 +200,7 @@ def cutPath(x, y, module, poly):
     """Polígono de CORTE (rojo, hairline) a partir de vértices en módulos."""
     pts = ' L '.join(f'{x + c * module:.3f},{y + r * module:.3f}' for c, r in poly)
     return (f'  <path d="M {pts} Z" fill="none" stroke="red" '
-            f'stroke-width="{CUT_STROKE_MM}"/>\n')
+            f'stroke-width="{CUT_STROKE_MM:.5f}"/>\n')
 
 
 def generateMarker(markerId, size):
@@ -229,7 +231,7 @@ def generateMarker(markerId, size):
 def cutRect(x, y, w, h):
     """Rectángulo de CORTE: contorno rojo hairline, sin relleno."""
     return (f'  <rect x="{x:.3f}" y="{y:.3f}" width="{w:.3f}" height="{h:.3f}" '
-            f'fill="none" stroke="red" stroke-width="{CUT_STROKE_MM}"/>\n')
+            f'fill="none" stroke="red" stroke-width="{CUT_STROKE_MM:.5f}"/>\n')
 
 
 def engraveText(x, y, text, sizeMm=5.0):
@@ -271,7 +273,7 @@ def generateSheet(ids, size, gap=3.0, margin=5.0):
         svg += cutRect(x, y, base, base)
         svg += (f'  <rect x="{x + module:.3f}" y="{y + module:.3f}" '
                 f'width="{size:.3f}" height="{size:.3f}" fill="none" '
-                f'stroke="blue" stroke-width="{CUT_STROKE_MM}"/>\n')
+                f'stroke="blue" stroke-width="{CUT_STROKE_MM:.5f}"/>\n')
         svg += engraveText(x + base / 2, y + base / 2, f'id {markerId}')
 
     # Bloque inferior: capas negras caladas (id grabado en el borde inferior,
@@ -331,7 +333,7 @@ def generateTapaSheet(ids, size, gap=3.0, margin=5.0):
             circles.append((x + hx, y + hy))
             svg += (f'  <circle cx="{x + hx:.3f}" cy="{y + hy:.3f}" '
                     f'r="{TAPA_SCREW_D / 2:.3f}" fill="none" stroke="red" '
-                    f'stroke-width="{CUT_STROKE_MM}"/>\n')
+                    f'stroke-width="{CUT_STROKE_MM:.5f}"/>\n')
         islands = blackIslands(black)
         if islands:
             islandsAll[markerId] = islands
