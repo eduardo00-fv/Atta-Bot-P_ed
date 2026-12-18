@@ -30,6 +30,7 @@ void StateWait() {
 			state = READ_INSTRUCTION;
 		} else {
 			direction = '-';
+			instructionValue = reverseDistance;
 			state = REVERSE;
 		}
 	}
@@ -261,11 +262,12 @@ void StateRandomWalk() {
 }
 
 //******************************************************************************
-// Retrocede reverseDistance para despegarse de lo que bloquee antes de
-// reintentar.
+// Retrocede instructionValue mm (negativo) para despegarse de lo que bloquee
+// antes de reintentar. Desde WAIT vale reverseDistance; las secuencias de
+// evasion y escape piden un multiplo (x1.5, x2, x3).
 //******************************************************************************
 void StateReverse() {
-	movementReady = MoveDistanceByWheel(reverseDistance, reverseDistance);
+	movementReady = MoveDistanceByWheel(instructionValue, instructionValue);
 
 	if (movementReady) {
 		obstacleDetected = true;
