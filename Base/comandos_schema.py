@@ -218,6 +218,7 @@ SCHEMA: dict[str, Cmd] = {
         'SAVE':   (_s('nombre'),),
         'ROBOTS': (),
         'DEBUG':  (_e('activo', ('0', '1')),),
+        'IMU_LOG': (_e('activo', ('0', '1')),),
     }),
 
     # --- comandos de la Base ------------------------------------------------

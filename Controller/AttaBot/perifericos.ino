@@ -121,6 +121,11 @@ void SetupIMU() {
 	// Todo el firmware usa el yaw en diferencias, asi que no hace falta norte.
 	success &= (imu.enableDMPSensor(INV_ICM20948_SENSOR_GAME_ROTATION_VECTOR) == ICM_20948_Stat_Ok);
 	success &= (imu.enableDMPSensor(INV_ICM20948_SENSOR_ACCELEROMETER)        == ICM_20948_Stat_Ok);
+	// Giroscopio crudo (con el sesgo que estima el DMP) para el registro de
+	// CONFIG|IMU_LOG. El sin calibrar pone solo Raw_Gyro en el paquete; el
+	// calibrado agrega Gyro_Calibr, que la biblioteca da por no soportado. No
+	// cambia el Quat6: el yaw sigue saliendo del game rotation vector.
+	success &= (imu.enableDMPSensor(INV_ICM20948_SENSOR_GYROSCOPE_UNCALIBRATED) == ICM_20948_Stat_Ok);
 
 	if (!success) {
 		DebugSerialPrintln("ERROR: Falló habilitando sensores DMP");
@@ -129,6 +134,8 @@ void SetupIMU() {
 
 	success &= (imu.setDMPODRrate(DMP_ODR_Reg_Quat6, 1) == ICM_20948_Stat_Ok);
 	success &= (imu.setDMPODRrate(DMP_ODR_Reg_Accel, 1) == ICM_20948_Stat_Ok);
+	// Misma tasa que el acelerometro: los dos llegan en el mismo paquete.
+	success &= (imu.setDMPODRrate(DMP_ODR_Reg_Gyro, 1) == ICM_20948_Stat_Ok);
 	success &= (imu.enableFIFO()  == ICM_20948_Stat_Ok);
 	success &= (imu.enableDMP()   == ICM_20948_Stat_Ok);
 	success &= (imu.resetDMP()    == ICM_20948_Stat_Ok);
@@ -175,11 +182,19 @@ void SetupIMU() {
 //******************************************************************************
 // Lee el yaw del DMP y actualiza las globales yaw e imuGravity.
 //
-// Es la unica fuente de orientacion inercial del firmware. El DMP produce a
-// ~112 Hz y el ciclo lee a 50 Hz o menos, asi que cada llamada vacia todos los
+// Es la unica fuente de orientacion inercial del firmware. El ciclo lee cada
+// imuReadInterval, mas lento que el DMP, asi que cada llamada vacia todos los
 // paquetes pendientes (hasta imuMaxFifoPacketsPerRead) y se queda con el mas
 // reciente. No se usa resetFIFO() con el DMP activo: deja paquetes partidos que
 // corrompen las lecturas siguientes y congelan el yaw durante los giros.
+//
+// La tasa real del DMP esta sin medir: los comentarios viejos decian ~112 Hz,
+// pero initializeDMP() de la biblioteca muestrea a 55 Hz y el ODR 1 la divide
+// por dos. El registro de CONFIG|IMU_LOG la mide (seq contra t_us).
+//
+// Con el registro prendido, cada paquete con giroscopio se anota con el
+// acelerometro del mismo paquete (o el ultimo) y, al final, los pulsos de los
+// encoders. Todas las muestras de un vaciado llevan el mismo micros().
 //******************************************************************************
 void LeerYaw() {
 	if (!imuAvailable) {
@@ -189,6 +204,7 @@ void LeerYaw() {
 	icm_20948_DMP_data_t data;
 	bool gotQuaternion = false;
 	double q1 = 0, q2 = 0, q3 = 0;
+	const uint32_t vaciadoUs = micros();
 
 	for (int packet = 0; packet < imuMaxFifoPacketsPerRead; packet++) {
 		imu.readDMPdataFromFIFO(&data);
@@ -215,9 +231,24 @@ void LeerYaw() {
 			imuGravity = sqrt(accX * accX + accY * accY + accZ * accZ);
 		}
 
+		if (registroImu.activo) {
+			AnotarPaqueteImu(data, vaciadoUs);
+		}
+
 		if (imu.status != ICM_20948_Stat_FIFOMoreDataAvail) {
 			break;
 		}
+	}
+
+	if (registroImu.activo) {
+		noInterrupts();
+		long odoL = movement.odoLeft;
+		long odoR = movement.odoRight;
+		interrupts();
+		if (registroImu.Lleno()) {
+			EnviarRegistroImu();
+		}
+		registroImu.AgregarEncoders(vaciadoUs, odoL, odoR);
 	}
 
 	if (gotQuaternion) {
@@ -230,4 +261,60 @@ void LeerYaw() {
 		           360.0);
 		DebugSerialPrintf("Yaw actual: %.2f°\n", yaw);
 	}
+}
+
+//******************************************************************************
+// Anota en el registro un paquete del FIFO del DMP (solo con CONFIG|IMU_LOG|1).
+//
+// Cada paquete con giroscopio es una muestra; el acelerometro va del mismo
+// paquete si vino, si no el ultimo (y la muestra lo marca). El sesgo que
+// estima el DMP se anota una vez por lote. Si el lote se lleno, lo manda antes.
+//
+// @param data Paquete recien leido.
+// @param vaciadoUs micros() del vaciado del FIFO al que pertenece.
+//******************************************************************************
+void AnotarPaqueteImu(const icm_20948_DMP_data_t &data, uint32_t vaciadoUs) {
+	bool accelNuevo = (data.header & DMP_header_bitmap_Accel) > 0;
+	if (accelNuevo) {
+		registroAccel[0] = data.Raw_Accel.Data.X;
+		registroAccel[1] = data.Raw_Accel.Data.Y;
+		registroAccel[2] = data.Raw_Accel.Data.Z;
+	}
+	if ((data.header & DMP_header_bitmap_Gyro) == 0) {
+		return;
+	}
+	if (registroImu.Lleno()) {
+		EnviarRegistroImu();
+	}
+	const int16_t giro[3] = {data.Raw_Gyro.Data.X, data.Raw_Gyro.Data.Y,
+	                         data.Raw_Gyro.Data.Z};
+	registroImu.AgregarMuestra(vaciadoUs, registroAccel, giro, accelNuevo);
+	if (registroSesgoPendiente) {
+		const int16_t sesgo[3] = {data.Raw_Gyro.Data.BiasX,
+		                          data.Raw_Gyro.Data.BiasY,
+		                          data.Raw_Gyro.Data.BiasZ};
+		registroImu.AgregarSesgo(vaciadoUs, sesgo);
+		registroSesgoPendiente = false;
+	}
+}
+
+//******************************************************************************
+// Manda a la Base el lote abierto del registro de IMU y encoders.
+//
+// Sin Base conocida el lote se descarta (no hay a quien mandarlo y el buffer se
+// llenaria). Un mensaje por lote, de menos de 1024 bytes.
+//******************************************************************************
+void EnviarRegistroImu() {
+	// static: se llama desde LeerYaw y 1 KB pesa en la pila del loop.
+	static char mensaje[1024];
+	int n = registroImu.Armar(robotID.c_str(), mensaje, sizeof(mensaje), millis());
+	registroSesgoPendiente = true;
+	if (n <= 0) {
+		return;
+	}
+	auto base = robots.find("Base");
+	if (base == robots.end() || base->second == IPAddress(0, 0, 0, 0)) {
+		return;
+	}
+	SendMessage(base->second, mensaje);
 }

@@ -120,6 +120,9 @@ std::array<String, 6> SeparateCommand(const String &command, char delimiter) {
 //   CONFIG|SAVE|<nombre>      anota la IP de otro robot.
 //   CONFIG|ROBOTS             lista por serie los robots conocidos.
 //   CONFIG|DEBUG|<n>          prende (n != 0) o apaga las trazas a la Base.
+//   CONFIG|IMU_LOG|<0|1>      prende o apaga el registro crudo de IMU y
+//                             encoders (IMU_LOG, ver src/estimacion/registro.h).
+//                             Al apagar manda lo pendiente y un resumen.
 //   CONFIG|<id>               fija el id propio y lo anuncia a los demas.
 //
 // @param arguments Comando partido.
@@ -144,6 +147,7 @@ void HandleConfig(const std::array<String, 6> &arguments) {
 		search.Reset();
 		decision.Reset();
 		ekf.Reset();
+		registroImu.Apagar();
 		blindNavSteps = 0;
 		state = STOP;
 		SendMessage(robots["Base"], "CONFIG|RECEIVED");
@@ -157,6 +161,26 @@ void HandleConfig(const std::array<String, 6> &arguments) {
 		for (const auto &pair : robots) {
 			DebugSerialPrintf("Nombre: %s, IP: %s\n", pair.first.c_str(),
 			                  pair.second.toString().c_str());
+		}
+
+	} else if (arguments[1] == "IMU_LOG") {
+		char buffer[120];
+		if (arguments[2].toInt() != 0) {
+			if (!imuAvailable) {
+				SendMessage(robots["Base"], "Registro IMU: no hay IMU");
+				return;
+			}
+			registroImu.Prender(millis());
+			registroSesgoPendiente = true;
+			SendMessage(robots["Base"], "Registro IMU activado");
+		} else {
+			EnviarRegistroImu();
+			snprintf(buffer, sizeof(buffer),
+			         "Registro IMU desactivado: %lu muestras, %lu lotes, %lu perdidas",
+			         (unsigned long)registroImu.seq, (unsigned long)registroImu.lote,
+			         (unsigned long)registroImu.perdidas);
+			registroImu.Apagar();
+			SendMessage(robots["Base"], buffer);
 		}
 
 	} else if (arguments[1] == "DEBUG") {

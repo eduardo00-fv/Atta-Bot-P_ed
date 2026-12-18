@@ -761,6 +761,9 @@ class Base(object):
         self._positionLogFile = self._positionLogWriter = None
         self._consoleLogFile = self._consoleLogWriter = None
         self._consoleLogLock = threading.Lock()
+        self.pathImuLogs = 'ImuLogs'
+        self._imuLogFile = self._imuLogWriter = None
+        self._imuLotes = {}
         self.cameraResolution = []
         self.newCameraMatriz = None
         self.poseMatriz = None
@@ -1741,8 +1744,11 @@ class Base(object):
         self.pathVideo = configuration['path_save_videos']
         self.pathPositionLogs = configuration['path_save_position_logs']
         self.pathConsolelog = configuration['path_save_console_logs']
+        # Sin la clave en el JSON va a ImuLogs/ (registro de CONFIG|IMU_LOG).
+        self.pathImuLogs = configuration.get('path_save_imu_logs', 'ImuLogs')
 
-        for path in [self.pathVideo, self.pathPositionLogs, self.pathConsolelog]:
+        for path in [self.pathVideo, self.pathPositionLogs, self.pathConsolelog,
+                     self.pathImuLogs]:
             if not os.path.exists(path):
                 print(f"La ruta {path} no existe.")
                 try:
@@ -2634,6 +2640,8 @@ class Base(object):
     def createConcoleLog(self):
         """Crea el log de consola: los mensajes UDP recibidos y los comandos enviados."""
         currentTime = datetime.now().strftime(r'%d-%m_%H-%M')
+        # El log de IMU lleva la misma marca, así se empareja con la corrida.
+        self._consoleStamp = currentTime
         logName = f'Console_Log_{self.logTag}{currentTime}_Robots_{self.numRobots}.csv'
         self.pathConsolelog = os.path.join(self.pathConsolelog, logName)
         header = ['time', 'idrobot', 'robot', 'message']
@@ -2653,6 +2661,59 @@ class Base(object):
         with self._consoleLogLock:
             self._consoleLogWriter.writerow([timeLog, id, name, message])
             self._consoleLogFile.flush()
+
+
+    IMU_LOG_HEADER = ['time', 'idrobot', 'robot', 'lote', 'tipo', 'seq', 't_us',
+                      'ax', 'ay', 'az', 'gx', 'gy', 'gz', 'a_nueva',
+                      'odoL', 'odoR', 'bx', 'by', 'bz']
+
+    def addImuLog(self, timeLog, id, name, message):
+        """Guarda un lote de IMU_LOG, una fila por registro.
+
+        Formato del firmware (src/estimacion/registro.h):
+        IMU_LOG|<robot>|<lote>|<registro>;<registro>;... con registros
+        I,seq,t_us,ax,ay,az,gx,gy,gz,a_nueva (muestra cruda de IMU),
+        E,t_us,odoL,odoR (pulsos de encoders) y B,t_us,bx,by,bz (sesgo del giro
+        según el DMP). Las columnas que no aplican a un tipo quedan vacías. El
+        archivo se crea con el primer lote de la corrida, con la misma marca de
+        tiempo que el log de consola (así se emparejan). Un salto en el número
+        de lote es un datagrama perdido: se avisa, a lo sumo una vez por robot cada
+        5 s.
+
+        Parámetros:
+        - timeLog (float): segundos desde el inicio de la corrida (llegada a la Base).
+        - id (str): ID del robot.
+        - name (str): nombre del robot.
+        - message (str): el mensaje completo.
+        """
+        parts = message.split('|', 3)
+        if len(parts) < 4:
+            return
+        lote = int(parts[2])
+        if self._imuLogWriter is None:
+            currentTime = getattr(self, '_consoleStamp', None) or \
+                datetime.now().strftime(r'%d-%m_%H-%M')
+            logName = f'Imu_Log_{self.logTag}{currentTime}_Robots_{self.numRobots}.csv'
+            self._imuLogFile, self._imuLogWriter = self._openCsvLog(
+                os.path.join(self.pathImuLogs, logName), self.IMU_LOG_HEADER)
+            self.log(f'Registro IMU en {os.path.join(self.pathImuLogs, logName)}')
+        ultimo, avisado = self._imuLotes.get(id, (None, 0.0))
+        if ultimo is not None and lote > ultimo + 1 and time.time() - avisado >= 5:
+            self.log(f'Aviso: {name} perdió {lote - ultimo - 1} lote(s) de IMU_LOG')
+            avisado = time.time()
+        self._imuLotes[id] = (lote, avisado)
+        filas = []
+        for reg in parts[3].split(';'):
+            c = reg.split(',')
+            base = [timeLog, id, name, lote, c[0]]
+            if c[0] == 'I' and len(c) == 10:
+                filas.append(base + [c[1], c[2], *c[3:9], c[9], '', '', '', '', ''])
+            elif c[0] == 'E' and len(c) == 4:
+                filas.append(base + ['', c[1], '', '', '', '', '', '', '', c[2], c[3], '', '', ''])
+            elif c[0] == 'B' and len(c) == 5:
+                filas.append(base + ['', c[1], '', '', '', '', '', '', '', '', '', *c[2:5]])
+        self._imuLogWriter.writerows(filas)
+        self._imuLogFile.flush()
 
 
     def logCommand(self, dest, instruction):
@@ -2800,6 +2861,8 @@ class Base(object):
         - OBJECT_FOUND: lo muestra y, si hay una misión BUSCAR en curso, le pasa
           el primer hallazgo; los siguientes se ignoran.
         - CHECK_OBSTACLE: se ignora (es entre robots).
+        - IMU_LOG: registro crudo de IMU y encoders (CONFIG|IMU_LOG|1); va a
+          ImuLogs/ (addImuLog) y NO al log de consola.
         - Cualquier otro: se muestra.
         Si hay una calibración en curso para ese robot, también le pasa el mensaje.
 
@@ -2812,7 +2875,8 @@ class Base(object):
 
         while True:
             try:
-                data, addr = self.sock.recvfrom(1024)
+                # 2048: los lotes de IMU_LOG llegan a ~950 bytes.
+                data, addr = self.sock.recvfrom(2048)
             except (ConnectionResetError, ConnectionRefusedError):
                 # Un ICMP de puerto inalcanzable de un envío anterior; no es un
                 # mensaje y el socket sigue sano.
@@ -2847,6 +2911,12 @@ class Base(object):
 
             if not robotFound:
                 name, id = peer, "-1"
+
+            if message.startswith('IMU_LOG|'):
+                # Registro crudo de alta frecuencia: va a su propio CSV, no al log
+                # de consola ni a la pantalla.
+                self.addImuLog(timeLog, id, name, message)
+                return
 
             self.addConcoleLog(timeLog, id, name, message)
 

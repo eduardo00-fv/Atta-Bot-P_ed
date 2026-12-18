@@ -18,6 +18,7 @@
 #include "src/comun/geometria.h"
 #include "src/movimiento/control.h"
 #include "src/estimacion/ekf.h"
+#include "src/estimacion/registro.h"
 #include "src/decision/reglas.h"
 #include "src/enjambre/reactiva.h"
 #include "src/conducta/estado.h"

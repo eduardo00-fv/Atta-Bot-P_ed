@@ -331,6 +331,14 @@ float yaw;
 float imuGravity;
 // Solo pasa a true si SetupIMU() completo sin errores.
 bool imuAvailable = false;
+// Registro crudo de IMU y encoders para estimacion fuera de linea (PIM de GTSAM).
+// Se prende con CONFIG|IMU_LOG|1; apagado no cuesta nada. Ver
+// src/estimacion/registro.h para el formato.
+RegistroImu registroImu;
+// Ultimo acelerometro crudo del DMP, para las muestras de giro que lleguen sin el.
+int16_t registroAccel[3] = {0, 0, 0};
+// Hay que mandar el sesgo del giroscopio en el lote que esta abierto.
+bool registroSesgoPendiente = true;
 
 // LEDs
 int maxBrightness = 140;
@@ -487,7 +495,8 @@ ObstacleState obstacles;
 MovementMetrics movement;
 LedController ledCtrl;
 
-// Lectura del IMU a 50Hz, por debajo del ODR del DMP (~112Hz).
+// Lectura del IMU a 50Hz. La tasa del DMP esta sin medir (ver LeerYaw):
+// CONFIG|IMU_LOG|1 y analyze_logs.py --imu la dan.
 unsigned long lastImuRead = 0;
 const unsigned long imuReadInterval = 20;
 
@@ -652,6 +661,8 @@ void SavePID(float kp, float ki, float kd);
 void ReadUdpPackets();
 void DispatchCommand(String command);
 void SendMessage(IPAddress host, const char *message);
+void EnviarRegistroImu();
+void AnotarPaqueteImu(const icm_20948_DMP_data_t &data, uint32_t vaciadoUs);
 void SendPose();
 void MessageDebugf(const char *format, ...);
 

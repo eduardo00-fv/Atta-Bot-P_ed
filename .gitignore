@@ -4,6 +4,7 @@ venv/
 env/
 Base/ConsoleLogs/
 Base/PositionLogs/
+Base/ImuLogs/
 Base/Videos/
 __pycache__/
 *.py[cod]

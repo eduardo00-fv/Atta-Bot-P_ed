@@ -921,7 +921,9 @@ void StateSearchApproach() {
 // EKF_POSE cada ekfReportInterval: pose, sigma y distancia integrada desde la
 // ultima correccion, para medir cuanto deriva el filtro durante las corridas.
 // Es solo salida y no toca el control. Los campos nuevos van al final, asi los
-// lectores viejos que solo toman los tres primeros siguen funcionando.
+// lectores viejos que solo toman los tres primeros siguen funcionando. Con
+// CONFIG|IMU_LOG|1 manda tambien el registro crudo de IMU y encoders, en lotes
+// de ~100 ms.
 //******************************************************************************
 void loop() {
 	ledCtrl.Update();
@@ -941,6 +943,10 @@ void loop() {
 		lastImuRead = millis();
 		LeerYaw();
 		EkfTick();
+	}
+
+	if (registroImu.ListoParaEnviar(millis())) {
+		EnviarRegistroImu();
 	}
 
 	if (ekf.initialized && millis() - lastEkfReport >= ekfReportInterval &&

@@ -142,6 +142,7 @@ Un robot que se curva a la derecha al avanzar lleva `b` positivo.
 | `GET_YAW` | — solo el yaw de la IMU |
 | `EKF_NAV` | `<0\|1>` — ⚠ **dejar en 0** (ver más abajo) |
 | `CONFIG` | `SAVE\|<id>` — registra el robot en la Base |
+| `CONFIG` | `IMU_LOG\|<0\|1>` — registro crudo de IMU y encoders para estimación fuera de línea (ver abajo) |
 | `SEND_COUNT_MESSAGE` | — contador de mensajes, para medir pérdida |
 
 ---
@@ -250,7 +251,28 @@ parece.
 | Comandos enviados | `ConsoleLogs/Console_Log_*.csv`, filas `CMD|` |
 | Poses y EKF | `PositionLogs/Position_Log_*.csv` |
 | Ritmo del lazo | `Logs/Time_Log_*.csv` |
+| IMU y encoders crudos (`CONFIG\|IMU_LOG\|1`) | `ImuLogs/Imu_Log_*.csv` |
 | Video | `Videos/Video_*.avi` |
+
+### Registro crudo de IMU y encoders
+
+`4.CONFIG|IMU_LOG|1` prende el registro y `4.CONFIG|IMU_LOG|0` lo apaga. Al apagarlo,
+el robot contesta cuántas muestras y lotes mandó y cuántos registros perdió. Es para
+estimar fuera de línea (PIM de GTSAM, EKF). El robot manda un lote cada ~100 ms y la
+Base lo guarda en `ImuLogs/`, una fila por registro (`tipo`):
+
+- `I`: una muestra del giroscopio con el acelerómetro. Unidades crudas: ±4 g a 8192 LSB/g
+  y ±2000 °/s a 16,4 LSB por °/s. `seq` cuenta las muestras y `t_us` es el `micros()`
+  del robot al vaciar el FIFO; las de un mismo vaciado comparten `t_us`, así que la
+  tasa real sale de ajustar `t_us` contra `seq`. `a_nueva` = 0 si el acelerómetro se
+  repite del paquete anterior.
+- `E`: pulsos acumulados de cada rueda (`odoL`, `odoR`), una vez por vaciado.
+- `B`: el sesgo del giroscopio según el DMP, una vez por lote.
+
+`time` es la llegada a la Base, en el mismo reloj que el ConsoleLog y el PositionLog.
+El desfase fino entre el reloj del robot y el de la cámara se estima después,
+correlacionando el giro de la cámara con el del giroscopio. Si se pierde un lote, la
+Base lo avisa. Formato completo en `Controller/AttaBot/src/estimacion/registro.h`.
 
 La telemetría de alta frecuencia (`POSE`, `POSITION_RESPONSE`,
 `LEADER_POSITION`, `NEIGHBOR_POSITIONS`) **no** se registra a propósito: taparía

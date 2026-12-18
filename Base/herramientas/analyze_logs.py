@@ -39,6 +39,12 @@ Modo percepción colectiva (SAMPLE / DECIDE, desde 2026-11-04): costo por
 muestra, relecturas, matriz de confusión contra los objetos reales, y consenso:
     python analyze_logs.py --cp --session 05-11_10-00
     python analyze_logs.py --cp --objeto rojo:1200,800 verde:600,400 --plot
+
+Modo registro crudo (CONFIG|IMU_LOG|1, desde 2026-12-18): tasa real del DMP,
+lotes y muestras perdidos, encoders, y el desfase entre el reloj del robot y el
+de la Base (grueso por la llegada de los lotes, fino correlacionando el
+giroscopio con el giro de la cámara):
+    python analyze_logs.py --imu --session 18-12
 """
 
 import argparse
@@ -56,6 +62,7 @@ import re
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POS_DIR = os.path.join(BASE_DIR, 'PositionLogs')
 CON_DIR = os.path.join(BASE_DIR, 'ConsoleLogs')
+IMU_DIR = os.path.join(BASE_DIR, 'ImuLogs')
 
 RE_GT_START = re.compile(r'GT iniciado: goal=\((-?[\d.]+),(-?[\d.]+)\)')
 RE_ARRIVED = re.compile(r'NAV: llegó a \((-?[\d.]+),(-?[\d.]+)\)')
@@ -91,7 +98,7 @@ def session_tag(path):
     """'Position_Log_03-07_10-04_Robots_2.csv' → '03-07_10-04_Robots_2'
     (conserva el prefijo SIM_ si existe)."""
     name = os.path.basename(path)
-    return re.sub(r'^(Position|Console)_Log_', '', name).rsplit('.', 1)[0]
+    return re.sub(r'^(Position|Console|Imu)_Log_', '', name).rsplit('.', 1)[0]
 
 
 def find_sessions(extra_dir=None):
@@ -2296,6 +2303,227 @@ def run_cp(sessions, a):
         print(f'\nMétricas de percepción colectiva exportadas a {a.csv}')
 
 
+# ---------------------------------------------------------------------------
+# --imu: registro crudo de IMU y encoders (CONFIG|IMU_LOG|1)
+# ---------------------------------------------------------------------------
+GYRO_LSB_DPS = 16.4     # giroscopio del DMP a ±2000 °/s
+ACCEL_LSB_G = 8192.0    # acelerómetro a ±4 g
+IMU_LAG_MAX_S = 0.3     # búsqueda del desfase fino: ±300 ms
+IMU_LAG_PASO_S = 0.005
+IMU_GRILLA_HZ = 20.0    # la cámara anda a ~19 Hz
+
+
+def _unwrap_us(vals):
+    """micros() de 32 bits da la vuelta a los ~71.6 min: la deshace."""
+    out, extra, prev = [], 0, None
+    for v in vals:
+        if prev is not None and v < prev - 2 ** 31:
+            extra += 2 ** 32
+        out.append(v + extra)
+        prev = v
+    return out
+
+
+def load_imu(path):
+    """Lee un Imu_Log: {robot_id: {'I': [...], 'E': [...], 'B': [...], 'lotes': {...}}}.
+
+    I: (seq, t_us, ax, ay, az, gx, gy, gz, a_nueva); E: (t_us, odoL, odoR);
+    B: (t_us, bx, by, bz); lotes: {lote: (llegada_s, t_us_max)}. t_us ya sin la
+    vuelta de micros(). Las filas que no parsean se saltan.
+    """
+    por = {}
+    with open(path, newline='') as f:
+        for r in csv.DictReader(f):
+            try:
+                d = por.setdefault(r['idrobot'], {'I': [], 'E': [], 'B': [], 'lotes': {}})
+                t, lote, tus, tipo = float(r['time']), int(r['lote']), int(r['t_us']), r['tipo']
+                if tipo == 'I':
+                    d['I'].append([int(r['seq']), tus] +
+                                  [int(r[k]) for k in ('ax', 'ay', 'az', 'gx', 'gy', 'gz')] +
+                                  [r['a_nueva'] == '1'])
+                elif tipo == 'E':
+                    d['E'].append([tus, int(r['odoL']), int(r['odoR'])])
+                elif tipo == 'B':
+                    d['B'].append([tus, int(r['bx']), int(r['by']), int(r['bz'])])
+                prev = d['lotes'].get(lote)
+                d['lotes'][lote] = (t, max(tus, prev[1]) if prev else tus)
+            except (ValueError, KeyError):
+                continue
+    for d in por.values():
+        d['I'].sort(key=lambda m: m[0])
+        for lista in (d['I'], d['E'], d['B']):
+            col = 1 if lista is d['I'] else 0
+            for m, v in zip(lista, _unwrap_us([m[col] for m in lista])):
+                m[col] = v
+        orden = sorted(d['lotes'])
+        un = _unwrap_us([d['lotes'][k][1] for k in orden])
+        d['lotes'] = {k: (d['lotes'][k][0], v) for k, v in zip(orden, un)}
+    return por
+
+
+def _ajuste_lineal(xs, ys):
+    """(a, b) de y = a + b·x por mínimos cuadrados."""
+    n = len(xs)
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx == 0:
+        return my, 0.0
+    b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+    return my - b * mx, b
+
+
+def _interp(ts, vs, t):
+    """Interpolación lineal; None fuera del rango."""
+    i = bisect.bisect_left(ts, t)
+    if i == 0 or i >= len(ts):
+        return None
+    t0, t1 = ts[i - 1], ts[i]
+    if t1 - t0 > 0.25:          # no cruzar huecos
+        return None
+    return vs[i - 1] + (vs[i] - vs[i - 1]) * (t - t0) / (t1 - t0)
+
+
+def _pearson(xs, ys):
+    n = len(xs)
+    if n < 20:
+        return 0.0
+    mx, my = sum(xs) / n, sum(ys) / n
+    sx = math.sqrt(sum((x - mx) ** 2 for x in xs))
+    sy = math.sqrt(sum((y - my) ** 2 for y in ys))
+    if sx == 0 or sy == 0:
+        return 0.0
+    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / (sx * sy)
+
+
+def _giro_camara(pos_path, robot_id):
+    """[(t_base, °/s)] del giro del robot según la cámara (PositionLog)."""
+    filas = []
+    with open(pos_path, newline='') as f:
+        for r in csv.DictReader(f):
+            if r.get('idrobot') == robot_id:
+                try:
+                    filas.append((float(r['time']), float(r['angle'])))
+                except (ValueError, KeyError):
+                    pass
+    out = []
+    for (t0, a0), (t1, a1) in zip(filas, filas[1:]):
+        dt = t1 - t0
+        if 0.02 <= dt <= 0.2:
+            da = (a1 - a0 + 180.0) % 360.0 - 180.0
+            out.append(((t0 + t1) / 2, da / dt))
+    return out
+
+
+def print_imu(tag, imu_path, pos_path):
+    print(f'\n=== Registro IMU — {tag} ===')
+    print(f'    {os.path.basename(imu_path)}')
+    for rid, d in sorted(load_imu(imu_path).items()):
+        I, E, lotes = d['I'], d['E'], d['lotes']
+        print(f'\n  Robot {rid}')
+        if len(I) < 10:
+            print(f'    solo {len(I)} muestras I: nada que medir')
+            continue
+        # Lotes perdidos (UDP) y muestras perdidas (huecos de seq dentro de lo recibido).
+        nl = sorted(lotes)
+        lot_perd = (nl[-1] - nl[0] + 1) - len(nl)
+        seqs = [m[0] for m in I]
+        seq_perd = (seqs[-1] - seqs[0] + 1) - len(set(seqs))
+        dur = (I[-1][1] - I[0][1]) / 1e6
+        print(f'    {len(I)} muestras en {dur:.1f} s · {len(nl)} lotes '
+              f'({lot_perd} perdidos) · {seq_perd} muestras faltantes por lotes perdidos')
+
+        # Tasa real: cada vaciado del FIFO trae su t_us; el último seq de cada uno
+        # salió antes de ese instante. Ajuste t_us = a + b·seq.
+        vaciados = {}
+        for m in I:
+            vaciados[m[1]] = max(vaciados.get(m[1], -1), m[0])
+        vt = sorted(vaciados)
+        a, b = _ajuste_lineal([vaciados[t] for t in vt], vt)
+        res = sorted(t - (a + b * vaciados[t]) for t in vt)
+        porvac = {}
+        for m in I:
+            porvac[m[1]] = porvac.get(m[1], 0) + 1
+        cuenta = sorted(porvac.values())
+        huecos = sum(1 for t0, t1 in zip(vt, vt[1:]) if t1 - t0 > 100_000)
+        print(f'    tasa del DMP: {1e6 / b:.1f} Hz (periodo {b / 1000:.2f} ms) · '
+              f'residuo p5–p95 {(res[int(.05 * len(res))]) / 1000:.1f} a '
+              f'{(res[int(.95 * len(res))]) / 1000:.1f} ms')
+        print(f'    {len(vt)} vaciados del FIFO, {len(vt) / dur:.1f} por s · muestras por '
+              f'vaciado: mediana {cuenta[len(cuenta) // 2]}, máx {cuenta[-1]} · '
+              f'huecos >100 ms entre vaciados: {huecos}')
+        nuevas = sum(1 for m in I if m[8]) / len(I)
+        g = [math.sqrt(m[2] ** 2 + m[3] ** 2 + m[4] ** 2) / ACCEL_LSB_G for m in I]
+        print(f'    acelerómetro en el mismo paquete: {100 * nuevas:.0f} % · '
+              f'|a| media {sum(g) / len(g):.3f} g (debe dar ~1)')
+        if d['B']:
+            bz = d['B'][-1][1:]
+            print(f'    sesgo del giro según el DMP (último, crudo): {bz}')
+        if len(E) > 1:
+            de = (E[-1][0] - E[0][0]) / 1e6
+            print(f'    encoders: {len(E)} lecturas, {len(E) / de:.1f} por s · '
+                  f'pulsos L {E[-1][1] - E[0][1]:+d}, R {E[-1][2] - E[0][2]:+d}')
+
+        # Desfase grueso: llegada del lote menos su t_us más alto; el mínimo es el
+        # lote que llegó con menos demora.
+        offs = sorted(lotes[k][0] - lotes[k][1] / 1e6 for k in nl)
+        off0 = offs[0]
+        print(f'    reloj: t_base ≈ t_us/1e6 {off0:+.3f} s (grueso; demora de los '
+              f'lotes mediana {1000 * (offs[len(offs) // 2] - off0):.0f} ms, '
+              f'p95 {1000 * (offs[int(.95 * len(offs))] - off0):.0f} ms)')
+
+        # Desfase fino: el giro de la cámara contra cada eje del giroscopio.
+        if not pos_path:
+            print('    sin PositionLog: no se afina el desfase')
+            continue
+        cam = _giro_camara(pos_path, rid)
+        if len(cam) < 50 or max(abs(v) for _, v in cam) < 20:
+            print('    la cámara no vio giros (≥20 °/s): no se afina el desfase')
+            continue
+        ts = [(a + b * m[0]) / 1e6 + off0 for m in I]    # tiempo de cada muestra
+        ct = [t for t, _ in cam]
+        cv = [v for _, v in cam]
+        t0 = max(ts[0], ct[0]) + IMU_LAG_MAX_S
+        t1 = min(ts[-1], ct[-1]) - IMU_LAG_MAX_S
+        grilla = [t0 + k / IMU_GRILLA_HZ for k in range(int((t1 - t0) * IMU_GRILLA_HZ))]
+        mejor = None
+        for eje in range(3):
+            gv = [m[5 + eje] / GYRO_LSB_DPS for m in I]
+            for k in range(-int(IMU_LAG_MAX_S / IMU_LAG_PASO_S),
+                           int(IMU_LAG_MAX_S / IMU_LAG_PASO_S) + 1):
+                lag = k * IMU_LAG_PASO_S
+                xs, ys = [], []
+                for t in grilla:
+                    c = _interp(ct, cv, t)
+                    gy = _interp(ts, gv, t - lag)
+                    if c is not None and gy is not None:
+                        xs.append(gy)
+                        ys.append(c)
+                r = _pearson(xs, ys)
+                if mejor is None or abs(r) > abs(mejor[0]):
+                    mejor = (r, eje, lag, xs, ys)
+        r, eje, lag, xs, ys = mejor
+        _, escala = _ajuste_lineal(xs, ys)
+        print(f'    reloj fino: eje {"xyz"[eje]} del giro, r = {r:+.3f} con la cámara '
+              f'(corrección {1000 * lag:+.0f} ms sobre el grueso)')
+        print(f'    muestra seq → t_base = {a / 1e6 + off0 + lag:.4f} + seq × '
+              f'{b / 1e6:.6f} s  (el tiempo de cada muestra en el reloj de la Base)')
+        print(f'    escala cámara/giroscopio: {escala:+.3f} (el signo es la convención '
+              f'de la cámara; |escala| ≠ 1 apunta a la escala del giro o del ángulo)')
+
+
+def run_imu(sessions, a):
+    imus = glob.glob(os.path.join(IMU_DIR, '*.csv'))
+    por_tag = {session_tag(p): p for p in imus}
+    hubo = False
+    for tag, pos, _con in sessions:
+        imu = por_tag.get(tag)
+        if imu:
+            hubo = True
+            print_imu(tag, imu, pos)
+    if not hubo:
+        print('Ninguna sesión elegida tiene Imu_Log (¿se prendió CONFIG|IMU_LOG|1?)')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     ap.add_argument('--session', help='tag parcial, ej. 03-07_10-04 o SIM')
@@ -2340,6 +2568,9 @@ def main():
     ap.add_argument('--obstacle', nargs='*', metavar='X,Y',
                     help='posición(es) del obstáculo colocado (mm cámara) para el '
                          'modo --ir; sin esto, arena vacía ⇒ todo disparo = fantasma')
+    ap.add_argument('--imu', action='store_true',
+                    help='registro crudo de IMU y encoders (CONFIG|IMU_LOG|1): '
+                         'tasa del DMP, pérdidas y desfase de reloj')
     ap.add_argument('--cp', action='store_true',
                     help='percepción colectiva: muestras de SAMPLE/DECIDE por '
                          'robot, consenso y trayectoria de opiniones')
@@ -2373,6 +2604,10 @@ def main():
 
     if a.ekf:
         run_ekf(sessions, a)
+        return
+
+    if a.imu:
+        run_imu(sessions, a)
         return
 
     if a.ir:
