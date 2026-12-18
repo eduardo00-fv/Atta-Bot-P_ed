@@ -137,6 +137,14 @@ MISION_HOLGURA_MM = 100.0
 # Margen contra las paredes de la zona de búsqueda por defecto, cuando el JSON no
 # trae 'search_zone_mm': el robot ve el objeto a ~150mm y la pared no es candidato.
 SEARCH_ZONE_MARGIN_MM = 150.0
+# Cerca desde los marcadores de las esquinas (corner_markers_mm del JSON): peso del
+# promedio exponencial de cada esquina, cuánto tiene que moverse la cerca para
+# volver a mandarla a los robots, lado mínimo para creerla y giro de la arena
+# respecto de la cámara a partir del cual se avisa.
+CORNER_SMOOTH_GAIN = 0.2
+CORNER_ZONE_RESEND_MM = 30.0
+CORNER_ZONE_MIN_MM = 500.0
+CORNER_ROTATION_WARN_DEG = 2.0
 # Calibración con la cámara (ver Base.startCalibration): cada cuánto se mira la
 # cámara, ventana quieta de los extremos, pérdida del marcador que aborta,
 # quietud que da por terminada la maniobra, duración mínima, repeticiones,
@@ -164,6 +172,51 @@ CALIB_MAX_PPR_CHANGE = 0.15
 STATUS_ECHO_S = 2.0
 # Comandos que guarda el historial de la consola.
 HISTORY_LENGTH = 1000
+
+
+def zonaDeEsquinas(puntos):
+    """Rectángulo de lados paralelos a los ejes que cabe dentro de cuatro esquinas.
+
+    La cerca del firmware (NAV_CONFIG|FENCE) es un rectángulo alineado con los ejes
+    de la cámara; si la arena está algo girada, sus esquinas no forman uno, y el que
+    cabe adentro es el que no deja al robot salirse por ningún lado. No importa en
+    qué orden vengan las esquinas.
+
+    Parámetros:
+    - puntos (list): las cuatro esquinas, (x, y) en mm.
+
+    Retorna:
+    - tuple: (x0, y0, x1, y1) en mm.
+    """
+    porX = sorted(puntos, key=lambda p: p[0])
+    porY = sorted(puntos, key=lambda p: p[1])
+    return (max(p[0] for p in porX[:2]), max(p[1] for p in porY[:2]),
+            min(p[0] for p in porX[2:]), min(p[1] for p in porY[2:]))
+
+
+def giroDeEsquinas(referencia, esquinas):
+    """Cuánto está girada la arena respecto de los ejes de la cámara, en grados.
+
+    Se mide con los dos lados que llegan a la esquina opuesta a la referencia, que
+    solo tocan marcadores de esquina: el de referencia puede estar a otra distancia
+    de las paredes (es el origen, se pone donde se ve bien) y los lados que lo tocan
+    salen inclinados aunque la arena esté derecha.
+
+    Parámetros:
+    - referencia (tuple): (x, y) del marcador de referencia, en mm.
+    - esquinas (list): (x, y) de los otros tres, en mm.
+
+    Retorna:
+    - float: el mayor de los dos ángulos, siempre positivo.
+    """
+    opuesta = max(esquinas, key=lambda p: math.dist(p, referencia))
+    giros = []
+    for p in esquinas:
+        if p is opuesta:
+            continue
+        dx, dy = abs(p[0] - opuesta[0]), abs(p[1] - opuesta[1])
+        giros.append(math.degrees(math.atan2(min(dx, dy), max(dx, dy))))
+    return max(giros)
 
 
 def runOnThread(func):
@@ -624,6 +677,9 @@ class SimVision(object):
         self.base = base
         self.controlAddr = controlAddr
         self.detections = {}
+        # Marcadores de las esquinas ('esquina:<id>' en el feed): van aparte para
+        # que nunca se confundan con un robot del mismo número.
+        self.corners = {}
         self.lastPacketTime = 0.0
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
@@ -643,14 +699,18 @@ class SimVision(object):
             msg = data.decode().strip()
             if not msg.startswith('CAM|'):
                 continue
-            detections = {}
+            detections, corners = {}, {}
             body = msg[4:]
             if body:
                 for item in body.split(';'):
                     rid, x, y, ang = item.split(',')
+                    if rid.startswith('esquina:'):
+                        corners[rid.split(':', 1)[1]] = (float(x), float(y))
+                        continue
                     detections[rid] = (round(float(x), 1), round(float(y), 1),
                                        round(float(ang), 1))
             self.detections = detections
+            self.corners = corners
             self.lastPacketTime = time.time()
 
     def snapshot(self):
@@ -791,6 +851,18 @@ class Base(object):
         self._robotDepthMm = None
         # Zona de la última búsqueda enviada; None = la de por defecto.
         self._zonaVista = None
+        # Marcadores de las esquinas: {id: lado en mm} del JSON, su posición
+        # suavizada en mm de la arena, y la cerca que sale de ellos (None hasta
+        # verlos todos; mientras tanto vale search_zone_mm).
+        self.cornerMarkers = {}
+        self.cornerInsetMm = 0.0
+        self._cornersMm = {}
+        # Historial de la mediana de _medianGate. configVisionSystem lo vuelve a
+        # crear; acá está para el modo --sim, que también filtra las esquinas.
+        self._poseHist = {}
+        self._cornerZone = None
+        self._cornerZoneWarned = False
+        self._cornerZoneLog = None
         self._debugWindowReady = False
         # Recorrido de cada robot en mm de la arena, para la ventana de depuración.
         self._trails = {}
@@ -838,7 +910,9 @@ class Base(object):
     def searchZoneMm(self):
         """Devuelve la zona de búsqueda por defecto de SEARCH_OBJECT y BUSCAR.
 
-        Sale de 'search_zone_mm' en 'scenario' si está; si no, la arena con
+        Es también la cerca virtual que se manda a los robots. Si se ven los
+        marcadores de las esquinas, sale de ellos (ver _updateCorners); si no, de
+        'search_zone_mm' en 'scenario' si está, y si no, de la arena con
         SEARCH_ZONE_MARGIN_MM de margen. Sin zona el firmware filtraba las paredes
         con una arena que no coincidía con la real y se acercaba a leerles el
         color, y salía del recorte de la cámara (lab 30-10).
@@ -846,6 +920,8 @@ class Base(object):
         Retorna:
         - tuple: (x0, y0, x1, y1) en mm.
         """
+        if self._cornerZone is not None:
+            return self._cornerZone
         zona = self.scenarioConfig.get('search_zone_mm')
         if zona:
             return tuple(float(v) for v in zona)
@@ -928,6 +1004,8 @@ class Base(object):
         """
         if self.referenceMarkerId is not None and str(markerId) == self.referenceMarkerId:
             return self.referenceMarkerSizeMm
+        if str(markerId) in self.cornerMarkers:
+            return self.cornerMarkers[str(markerId)]
         return self.markerSizeById.get(str(markerId), self.markerSizeMm)
 
 
@@ -937,6 +1015,78 @@ class Base(object):
         h = (sizeMm / 1000.0) / 2.0
         return np.array([[-h, h, 0.0], [h, h, 0.0], [h, -h, 0.0], [-h, -h, 0.0]],
                         dtype=np.float32)
+
+
+    def _updateCorners(self, puntos):
+        """Actualiza las esquinas de la arena y, con ellas, la cerca virtual.
+
+        La cerca de search_zone_mm se midió a mano y se desfasaba cada vez que
+        cambiaba la cámara, el marco o la escala de las poses (lab 18-12: Atta_1
+        pasó hasta un tercio del tiempo fuera de ella). Con un marcador impreso en
+        cada esquina la cerca sale de la imagen en cada sesión: el de referencia
+        es una esquina y los de corner_markers_mm las otras tres. Cada esquina
+        pasa por la mediana (como los robots) y un promedio exponencial; con las
+        cuatro vistas, la cerca es el rectángulo que cabe entre ellas, achicado
+        corner_inset_mm. Si se movió más de CORNER_ZONE_RESEND_MM se manda de nuevo
+        a los robots y queda CORNER_ZONE en el ConsoleLog.
+
+        Parámetros:
+        - puntos (dict): {id: (x, y)} en mm de la arena de las esquinas vistas en
+          este cuadro.
+        """
+        # La cerca suele armarse antes de que exista el ConsoleLog (durante la
+        # asociación de robots): se escribe en cuanto exista.
+        if self._cornerZoneLog and self._consoleLogWriter is not None:
+            self.addConcoleLog(round(time.time() - self.startTime, 3), '-1', 'Base',
+                               self._cornerZoneLog)
+            self._cornerZoneLog = None
+        for mid, (x, y) in puntos.items():
+            x, y, _ = self._medianGate('esquina ' + mid, x, y, 0.0)
+            prev = self._cornersMm.get(mid)
+            if prev is None:
+                self._cornersMm[mid] = (x, y)
+            else:
+                self._cornersMm[mid] = (prev[0] + CORNER_SMOOTH_GAIN * (x - prev[0]),
+                                        prev[1] + CORNER_SMOOTH_GAIN * (y - prev[1]))
+        if self.referenceMarkerId is None or len(self.cornerMarkers) != 3 \
+                or any(m not in self._cornersMm for m in self.cornerMarkers):
+            return
+        referencia = (self.originOffsetX, self.originOffsetY)
+        otras = [self._cornersMm[m] for m in self.cornerMarkers]
+        x0, y0, x1, y1 = zonaDeEsquinas([referencia] + otras)
+        giro = giroDeEsquinas(referencia, otras)
+        m = self.cornerInsetMm
+        zona = (round(x0 + m), round(y0 + m), round(x1 - m), round(y1 - m))
+        if zona[2] - zona[0] < CORNER_ZONE_MIN_MM or zona[3] - zona[1] < CORNER_ZONE_MIN_MM:
+            if not self._cornerZoneWarned:
+                self._cornerZoneWarned = True
+                self.log(f'Aviso: las esquinas dan una cerca de '
+                         f'{zona[2] - zona[0]:.0f}x{zona[3] - zona[1]:.0f}mm, '
+                         f'demasiado chica; sigue la de search_zone_mm. ¿Están '
+                         f'bien los IDs y los lados de corner_markers_mm?')
+            return
+        if self._cornerZone is not None and max(
+                abs(a - b) for a, b in zip(zona, self._cornerZone)) < CORNER_ZONE_RESEND_MM:
+            return
+        self._cornerZone = zona
+        self._coverage = None
+        texto = (f'Cerca desde las esquinas ({self.referenceMarkerId}, '
+                 f'{", ".join(self.cornerMarkers)}): ({zona[0]},{zona[1]})-'
+                 f'({zona[2]},{zona[3]})')
+        if giro > CORNER_ROTATION_WARN_DEG:
+            texto += (f'. Aviso: la arena está girada {giro:.1f}° respecto de la '
+                      f'cámara; la cerca es el rectángulo que cabe adentro.')
+        self.log(texto)
+        self._cornerZoneLog = (f'CORNER_ZONE|{zona[0]}|{zona[1]}|{zona[2]}|{zona[3]}'
+                               f'|{giro:.1f}')
+        if self._consoleLogWriter is not None:
+            self.addConcoleLog(round(time.time() - self.startTime, 3), '-1', 'Base',
+                               self._cornerZoneLog)
+            self._cornerZoneLog = None
+        fence = f'NAV_CONFIG|FENCE|{zona[0]}|{zona[1]}|{zona[2]}|{zona[3]}'
+        for robot in list(self.robots.values()):
+            if robot.IP:
+                self.sendInstruction(robot.IP, [fence], False)
 
 
     def cameraFovMm(self):
@@ -1160,6 +1310,7 @@ class Base(object):
             return detectedPoses
 
         rawPositions = {}
+        cornerRaw = {}
         for i, marker_id in enumerate(ids.flatten()):
             sizeMm = self._markerSizeFor(marker_id)
             objectPoints = self._squareObjectPoints(sizeMm)
@@ -1186,6 +1337,11 @@ class Base(object):
                 rotMatrix, _ = cv2.Rodrigues(rvec)
                 angle_rad = np.arctan2(rotMatrix[1][0], rotMatrix[0][0])
                 angle_deg = round(float(np.degrees(angle_rad) % 360), 1)
+            # Las esquinas van aparte ANTES de buscar su robot: el 8 y el 9 son
+            # también los números de Atta_8 y Atta_9 (que llevan el 11 y el 13).
+            if str(marker_id) in self.cornerMarkers:
+                cornerRaw[str(marker_id)] = (raw_x, raw_y)
+                continue
             key = self.markerToRobot.get(str(marker_id), str(marker_id))
             rawPositions[key] = self._medianGate(key, raw_x, raw_y, angle_deg)
             # Lado equivalente al de un marcador de marker_size_mm, para que la
@@ -1202,6 +1358,12 @@ class Base(object):
         if self.referenceMarkerId and self.referenceMarkerId in rawPositions:
             ref_x, ref_y, _ = rawPositions[self.referenceMarkerId]
             self._anchorOrigin(ref_x, ref_y)
+
+        if cornerRaw:
+            self._updateCorners({
+                mid: (rx - self.originXmm + self.originOffsetX,
+                      ry - self.originYmm + self.originOffsetY)
+                for mid, (rx, ry) in cornerRaw.items()})
 
         for marker_id_str, (raw_x, raw_y, angle_deg) in rawPositions.items():
             if marker_id_str == self.referenceMarkerId:
@@ -1951,6 +2113,7 @@ class Base(object):
         off = configuration.get('origin_offset_mm', [0, 0])
         self.originOffsetX, self.originOffsetY = float(off[0]), float(off[1])
         self.originWindowS = float(configuration.get('origin_window_s', 5.0))
+        self._configCorners(configuration)
         self.originJumpMm = float(configuration.get('origin_jump_mm', 60.0))
         self.originResyncS = float(configuration.get('origin_resync_s', 5.0))
 
@@ -1976,6 +2139,22 @@ class Base(object):
               f'referencia {self.referenceMarkerId}: {self.referenceMarkerSizeMm:g} mm')
 
 
+    def _configCorners(self, configuration):
+        """Lee los marcadores de las esquinas de la sección 'vision_system'.
+
+        corner_markers_mm es {id: lado del cuadrado negro en mm} de los tres que,
+        con el de referencia, marcan las esquinas de la arena; corner_inset_mm
+        achica la cerca que sale de ellos. Sin la clave no hay cerca automática.
+
+        Parámetros:
+        - configuration (dict): sección 'vision_system' del JSON.
+        """
+        self.cornerMarkers = {str(k): float(v) for k, v in
+                              configuration.get('corner_markers_mm', {}).items()
+                              if not str(k).startswith('_')}
+        self.cornerInsetMm = float(configuration.get('corner_inset_mm', 0.0))
+
+
     def configSimVision(self, configuration):
         """Configura la visión del modo simulación: sin cámara ni calibración.
 
@@ -1997,6 +2176,7 @@ class Base(object):
         self.debugResolution = tuple(map(int, configuration['debug_resolution'].split('x')))
         ref = configuration.get('reference_marker_id', '')
         self.referenceMarkerId = str(ref) if ref != '' else None
+        self._configCorners(configuration)
 
         self.mmPixel = float(sc.get('mm_per_px', 2.0))
         arenaW, arenaH = self.arenaMm()
@@ -2155,6 +2335,9 @@ class Base(object):
         """
         if self.simMode:
             raw = self.simVision.snapshot()
+            if self.simVision.corners and self.cornerMarkers:
+                self._updateCorners({m: p for m, p in self.simVision.corners.items()
+                                     if m in self.cornerMarkers})
         else:
             frame = self.cameraCorrection(frame)
             raw = self.detectArucoMarkers(frame)

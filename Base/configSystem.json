@@ -15,6 +15,9 @@
                 "reference_marker_id": "0",
                 "_comment_origin_offset": "Posicion del marker de referencia dentro del sistema de coordenadas publicado, en mm. Con [0,0] el marker ES el origen. Sirve para poder ponerlo donde la camara lo ve mejor (cerca del centro optico) sin mover el (0,0) del escenario: ahi se pone la distancia medida con cinta desde la esquina que se quiera llamar (0,0) hasta el marker.",
                 "origin_offset_mm": [0, 0],
+                "_comment_corner_markers": "Marcadores impresos (con margen blanco) en las otras tres esquinas de la arena; con el de referencia, la Base saca de ellos la cerca virtual y la zona de busqueda en cada sesion (si no los ve, usa search_zone_mm). id: lado del cuadrado negro en mm, MEDIDO: la posicion sale de ese numero. Son 8, 9 y 12 porque dejan celdas sueltas al calar acrilico y ningun robot los lleva. Ningun robot puede llevar uno de estos en papel. corner_inset_mm achica la cerca.",
+                "corner_markers_mm": {"8": 100, "9": 100, "12": 100},
+                "corner_inset_mm": 0,
                 "camera_controls": {
                         "focus": 0,
                         "exposure": 250
