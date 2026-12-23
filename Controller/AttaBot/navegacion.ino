@@ -898,3 +898,100 @@ void DecisionFinish() {
 	decision.Reset();
 	ledCtrl.SetOff();
 }
+
+// ============================================================================
+// MUESTREO EN DOS URNAS (SAMPLE)
+// ============================================================================
+
+//******************************************************************************
+// Dice si una lectura RGBC del APDS9960 corresponde al color objetivo.
+//
+// Un canal tiene que superar a los otros dos por un factor colorMatchK
+// (COLOR_K). Si el robot tiene balance de blancos (COLOR_WB), cada canal se
+// divide antes por lo que ese sensor lee sobre el patron neutro; sin balance se
+// comparan los canales crudos. Con menos de colorMinClear de luz total la
+// lectura se descarta.
+//
+// @param target Color buscado: "rojo", "verde" o "azul".
+// @param r Canal rojo crudo.
+// @param g Canal verde crudo.
+// @param b Canal azul crudo.
+// @param c Canal claro (luz total).
+//
+// @return true si la lectura es del color buscado.
+//******************************************************************************
+bool MatchColor(const char *target, uint16_t r, uint16_t g, uint16_t b,
+                uint16_t c) {
+	if (c < colorMinClear) {
+		return false;
+	}
+	float rn = r, gn = g, bn = b;
+	if (colorWbR && colorWbG && colorWbB) {
+		rn /= colorWbR;
+		gn /= colorWbG;
+		bn /= colorWbB;
+	}
+	const float k = colorMatchK;
+	if (strcmp(target, "rojo") == 0) {
+		return rn > gn * k && rn > bn * k;
+	}
+	if (strcmp(target, "verde") == 0) {
+		return gn > rn * k && gn > bn * k;
+	}
+	if (strcmp(target, "azul") == 0) {
+		return bn > rn * k && bn > gn * k;
+	}
+	return false;
+}
+
+//******************************************************************************
+// Informa a la Base una muestra del muestreo en dos urnas.
+//
+// SAMPLE|id|x|y|clase|R|G|B|C|nA|nB|ninguno|agotadas, con (x, y) el punto a
+// searchObjectAheadMm frente al robot (donde deberia estar el objeto) y los
+// contadores ya incluyendo esta muestra. La Base sabe donde estan los objetos y
+// con la posicion puntua cada muestra y detecta las repetidas.
+//
+// @param clase Color de la urna, "ninguno" o "agotada".
+// @param r Canal rojo crudo (0 si la aproximacion se agoto).
+// @param g Canal verde crudo.
+// @param b Canal azul crudo.
+// @param c Canal claro.
+//******************************************************************************
+void ReportSample(const char *clase, uint16_t r, uint16_t g, uint16_t b,
+                  uint16_t c) {
+	float ox = robotPose.x + searchObjectAheadMm * cos(DegToRad(robotPose.angle));
+	float oy = robotPose.y + searchObjectAheadMm * sin(DegToRad(robotPose.angle));
+	char buf[160];
+	snprintf(buf, sizeof(buf), "SAMPLE|%s|%.0f|%.0f|%s|%u|%u|%u|%u|%u|%u|%u|%u",
+	         robotID.c_str(), ox, oy, clase, r, g, b, c, search.countA,
+	         search.countB, search.countNone, search.countTimeout);
+	SendMessage(robots["Base"], buf);
+}
+
+//******************************************************************************
+// Cierra un muestreo en dos urnas y deja el robot quieto.
+//
+// Manda a la Base SAMPLE_END|id|colorA|nA|colorB|nB|ninguno|agotadas|motivo
+// con los contadores finales, apaga el canal de color y vacia la cola.
+//
+// @param reason Por que termino: "tiempo", "abortado".
+//******************************************************************************
+void FinishSampling(const char *reason) {
+	char buf[128];
+	snprintf(buf, sizeof(buf), "SAMPLE_END|%s|%s|%u|%s|%u|%u|%u|%s",
+	         robotID.c_str(), search.targetColor, search.countA, search.colorB,
+	         search.countB, search.countNone, search.countTimeout, reason);
+	SendMessage(robots["Base"], buf);
+	MessageDebugf("DEBUG: -1, ID: %s, SAMPLE: terminado (%s)", robotID.c_str(),
+	              reason);
+	DecisionFinish();
+	if (frontSensorInitialized) {
+		frontSensor.enableColor(false);
+	}
+	search.Reset();
+	instructionList.clear();
+	ConfigureHBridge(0, 0);
+	movementReady = true;
+	state = STOP;
+}

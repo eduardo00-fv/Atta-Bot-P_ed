@@ -264,6 +264,58 @@ void LeerYaw() {
 }
 
 //******************************************************************************
+// Propaga el EKF un paso con el giro de la IMU y lo recorrido por los encoders.
+//
+// Se llama en cada lectura de la IMU. El paso de tiempo es el real medido con
+// millis(), no el nominal, porque el termino de tiempo de Q tiene que medir
+// segundos y no llamadas. El avance sale de los acumuladores CRUDOS de la ISR
+// (odoLeft/odoRight), que nadie resetea: los del lazo de control se ponen en
+// cero entre instrucciones y no ven el avance por inercia ni el de
+// SEARCH_APPROACH. Los encoders son de cuadratura con signo, asi que un
+// retroceso da un delta negativo y se respeta tal cual; en un giro las ruedas
+// van en sentidos opuestos y el promedio da ~0, por eso no hace falta filtrar
+// por estado. La historia de estas decisiones esta en el commit adf3895.
+//******************************************************************************
+void EkfTick() {
+	static bool yawInit = false;
+	static float prevYaw = 0;
+	static long prevOdoLeft = 0;
+	static long prevOdoRight = 0;
+	static unsigned long prevTickMs = 0;
+
+	unsigned long nowMs = millis();
+	if (!yawInit) {
+		prevYaw = yaw;
+		prevTickMs = nowMs;
+		prevOdoLeft = movement.odoLeft;
+		prevOdoRight = movement.odoRight;
+		yawInit = true;
+		return;
+	}
+
+	float dtS = (nowMs - prevTickMs) * secondsPerMillisecond;
+	prevTickMs = nowMs;
+
+	float dYaw = yaw - prevYaw;
+	if (dYaw > 180.0f) {
+		dYaw -= 360.0f;
+	}
+	if (dYaw < -180.0f) {
+		dYaw += 360.0f;
+	}
+	prevYaw = yaw;
+
+	long currentOdoLeft = movement.odoLeft;
+	long currentOdoRight = movement.odoRight;
+	float travelledMm = ((currentOdoLeft - prevOdoLeft) * millimetersPerPulseLeft +
+	                     (currentOdoRight - prevOdoRight) * millimetersPerPulseRight) * 0.5f;
+	prevOdoLeft = currentOdoLeft;
+	prevOdoRight = currentOdoRight;
+
+	ekf.Predict(travelledMm, dYaw * yawScale, dtS);
+}
+
+//******************************************************************************
 // Anota en el registro un paquete del FIFO del DMP (solo con CONFIG|IMU_LOG|1).
 //
 // Cada paquete con giroscopio es una muestra; el acelerometro va del mismo

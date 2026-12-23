@@ -805,6 +805,47 @@ void StateResumeAfterEvasion() {
 }
 
 //******************************************************************************
+// Aleja al robot de un candidato descartado y rearma la patrulla de busqueda.
+//
+// Reemplaza la cola de instrucciones por el patron estandar de evasion
+// (retroceso, giro de searchEvadeTurnDeg a un lado al azar y avance corto) y una
+// patrulla RANDOM_WALK de searchPatrolDurationMs. En un muestreo (SAMPLE) la
+// patrulla dura lo que le queda al muestreo, y si ya no queda nada lo termina.
+//******************************************************************************
+void SearchEvadeAndResume() {
+	unsigned long patrolMs = searchPatrolDurationMs;
+	if (search.sampling) {
+		long remainingMs = (long)(search.sampleEndMs - millis());
+		if (remainingMs <= 0) {
+			FinishSampling("tiempo");
+			return;
+		}
+		patrolMs = (unsigned long)remainingMs;
+	}
+	instructionList.clear();
+	fsmInstruction[0] = REVERSE;
+	fsmInstruction[1] = reverseDistance * 2;
+	instructionList.push_back(fsmInstruction);
+	fsmInstruction[0] = TURN;
+	fsmInstruction[1] = DegToArc(random(2) ? searchEvadeTurnDeg : -searchEvadeTurnDeg);
+	instructionList.push_back(fsmInstruction);
+	fsmInstruction[0] = MOVE;
+	fsmInstruction[1] = searchEvadeAdvanceMm;
+	instructionList.push_back(fsmInstruction);
+	fsmInstruction[0] = RANDOM_WALK;
+	fsmInstruction[1] = patrolMs;
+	instructionList.push_back(fsmInstruction);
+	obstacles.Clear();
+	obstacleDetected = false;
+	// En evasion, para que el retroceso no lo corte el mismo objeto que tiene
+	// enfrente: sin esto el robot quedaba pegado al candidato, reintentando la
+	// aproximacion cada 6 s (lab 30-10).
+	isEvading = true;
+	evasionStartTime = millis();
+	state = READ_INSTRUCTION;
+}
+
+//******************************************************************************
 // Se acerca despacio al candidato de la busqueda y le lee el color.
 //
 // Avanza a searchApproachSpeed (CreepForward) hasta que la
