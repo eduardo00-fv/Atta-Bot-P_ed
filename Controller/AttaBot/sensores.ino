@@ -126,7 +126,7 @@ void ReadColorRaw(uint16_t &r, uint16_t &g, uint16_t &b, uint16_t &c) {
 void WiFiStatus() {
 	switch (red::vigilar()) {
 	case red::Enlace::SeCayo:
-		ConfigureHBridge(0, 0);
+		movimiento::frenar();
 		ledCtrl.SetBlink(0, 255, 255, maxBrightness, ledWifiBlinkMs);
 		break;
 	case red::Enlace::Volvio:
@@ -154,7 +154,7 @@ void WiFiStatus() {
 // amarillo a pleno con bateria baja) y cierra el enfriamiento de la evasion.
 //******************************************************************************
 void ReadSensors() {
-	if (((millis() - movement.previousMillis) <= samplingTime - sensorSamplingMarginMs) ||
+	if (((millis() - movimiento::relojMs()) <= movimiento::periodoMs - sensorSamplingMarginMs) ||
 	    isLateralCycleActive || isCentralCycleActive || (debugUdp == 3)) {
 		currentMicros = micros();
 		if (currentMicros - previousMicros >= observationTime) {

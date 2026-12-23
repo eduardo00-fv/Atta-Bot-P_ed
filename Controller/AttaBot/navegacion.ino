@@ -991,7 +991,7 @@ void FinishSampling(const char *reason) {
 	}
 	search.Reset();
 	instructionList.clear();
-	ConfigureHBridge(0, 0);
+	movimiento::frenar();
 	movementReady = true;
 	state = STOP;
 }

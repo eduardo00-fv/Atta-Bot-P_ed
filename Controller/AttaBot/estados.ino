@@ -23,8 +23,8 @@
 void StateWait() {
 	red::atenderOTA();
 
-	if ((millis() - movement.previousMillis) >= instructionValue) {
-		movement.previousMillis = millis();
+	if ((millis() - movimiento::relojMs()) >= instructionValue) {
+		movimiento::marcarReloj();
 		ResetPID();
 		if (movementReady) {
 			state = READ_INSTRUCTION;
@@ -85,12 +85,13 @@ void StateMove() {
 
 		intContext.wasInterrupted = true;
 		intContext.previousState = MOVE;
-		intContext.leftPulsesBeforeStop = movement.pastLeftPulseCount;
-		intContext.rightPulsesBeforeStop = movement.pastRightPulseCount;
+		movimiento::Pulsos pulsos = movimiento::pulsosUltimoPaso();
+		intContext.leftPulsesBeforeStop = pulsos.izquierda;
+		intContext.rightPulsesBeforeStop = pulsos.derecha;
 
 		float avgTraveled =
-		    (movement.pastLeftPulseCount * millimetersPerPulseLeft +
-		     movement.pastRightPulseCount * millimetersPerPulseRight) / 2.0;
+		    (pulsos.izquierda * movimiento::mmPorPulsoIzq() +
+		     pulsos.derecha * movimiento::mmPorPulsoDer()) / 2.0;
 		intContext.remainingValue = instructionValue - avgTraveled;
 
 		isEvading = true;
@@ -171,8 +172,9 @@ void StateTurn() {
 			imuTurnActive = false;
 			movementReady = true;
 		} else {
-			float leftTraveled  = movement.leftPulseCount * millimetersPerPulseLeft;
-			float rightTraveled = movement.rightPulseCount * millimetersPerPulseRight;
+			movimiento::Pulsos pulsos = movimiento::pulsosTramo();
+			float leftTraveled  = pulsos.izquierda * movimiento::mmPorPulsoIzq();
+			float rightTraveled = pulsos.derecha * movimiento::mmPorPulsoDer();
 
 			if (fabs(leftTraveled) > fabs(instructionValue) * imuTurnFailsafeFactor + imuTurnFailsafeMarginMm) {
 				MessageDebugf("DEBUG: -1, ID: %s, TURN failsafe: yaw estancado "
@@ -192,7 +194,7 @@ void StateTurn() {
 				bool reached = MoveDistanceByWheel(leftTraveled + remainingArc,
 				                                   rightTraveled - remainingArc);
 				if (reached) {
-					ConfigureHBridge(0, 0);
+					movimiento::frenar();
 					imuTurnSettleUntil = millis() + imuTurnSettleMs;
 				}
 				movementReady = false;
@@ -213,9 +215,10 @@ void StateTurn() {
 
 		intContext.wasInterrupted = true;
 		intContext.previousState = TURN;
-		intContext.leftPulsesBeforeStop = movement.pastLeftPulseCount;
+		movimiento::Pulsos pulsos = movimiento::pulsosUltimoPaso();
+		intContext.leftPulsesBeforeStop = pulsos.izquierda;
 
-		float traveled = movement.pastLeftPulseCount * millimetersPerPulseLeft;
+		float traveled = pulsos.izquierda * movimiento::mmPorPulsoIzq();
 		intContext.remainingValue = instructionValue - traveled;
 
 		isEvading = true;
@@ -305,7 +308,7 @@ void StateReverse() {
 // obstaculo, le manda la pose a la Base y va a identificar que lo bloquea.
 //******************************************************************************
 void StateStop() {
-	ConfigureHBridge(0, 0);
+	movimiento::frenar();
 
 	if (movementReady == true) {
 		if (!intContext.wasInterrupted) {
@@ -345,7 +348,7 @@ void StateReadInstruction() {
 		// lo hace, pero la evasion (ACTIVE_EVASION) y el retroceso de la
 		// busqueda saltan directo aca: el REVERSE veia los ~300 mm del MOVE
 		// cortado, se daba por terminado en el primer ciclo y no retrocedia
-		// (lab 18-12). No toca la odometria del EKF ni previousMillis.
+		// (lab 18-12). No toca la odometria del EKF ni el reloj del lazo.
 		if (state == MOVE || state == TURN || state == REVERSE) {
 			ResetPID();
 		}
@@ -392,8 +395,8 @@ void StateIdentifyObstacle() {
 		instructionValue = robotObstacleWaitMs;
 		MessageDebugf("DEBUG: -1, ID: %s, Obstáculo encontrado es robot id: %s",
 		              robotID.c_str(), obstacles.fromRobotID.c_str());
-	} else if ((currentMillis - movement.previousMillis) >= obstacleWaitTime) {
-		movement.previousMillis = currentMillis;
+	} else if ((currentMillis - movimiento::relojMs()) >= obstacleWaitTime) {
+		movimiento::marcarReloj();
 		state = ACTIVE_EVASION;
 		instructionValue = 0;
 		MessageDebugf("DEBUG: -1, ID: %s, Obstáculo encontrado no es un robot",
@@ -848,7 +851,7 @@ void SearchEvadeAndResume() {
 //******************************************************************************
 // Se acerca despacio al candidato de la busqueda y le lee el color.
 //
-// Avanza a searchApproachSpeed (CreepForward) hasta que la
+// Avanza a searchApproachSpeed (movimiento::avanzarConstante) hasta que la
 // proximidad llega a searchProxNear, unos pocos cm, que es donde la lectura de
 // color es confiable. Ahi se detiene, espera una lectura valida y clasifica con
 // MatchColor. Si es el color buscado avisa OBJECT_FOUND a la Base, con el objeto
@@ -857,7 +860,7 @@ void SearchEvadeAndResume() {
 //******************************************************************************
 void StateSearchApproach() {
 	if (!search.active || !frontSensorInitialized) {
-		ConfigureHBridge(0, 0);
+		movimiento::frenar();
 		state = READ_INSTRUCTION;
 		return;
 	}
@@ -868,7 +871,7 @@ void StateSearchApproach() {
 	}
 
 	if (millis() - search.approachStart > searchApproachTimeoutMs) {
-		ConfigureHBridge(0, 0);
+		movimiento::frenar();
 		MessageDebugf("DEBUG: -1, ID: %s, SEARCH: aproximación agotada (prox=%u, "
 		              "color listo=%d) — evadiendo",
 		              robotID.c_str(), frontSensor.readProximity(),
@@ -882,11 +885,11 @@ void StateSearchApproach() {
 	}
 
 	if (frontSensor.readProximity() < searchProxNear) {
-		CreepForward(searchApproachSpeed);
+		movimiento::avanzarConstante(searchApproachSpeed);
 		return;
 	}
 
-	ConfigureHBridge(0, 0);
+	movimiento::frenar();
 	if (!frontSensor.colorDataReady()) {
 		return;
 	}
@@ -1201,7 +1204,7 @@ void ReadSerialCommands() {
 
 		} else if (cmd == "STOP") {
 			instructionList.clear();
-			ConfigureHBridge(0, 0);
+			movimiento::frenar();
 			state = STOP;
 			Serial.println("Robot detenido");
 

@@ -242,13 +242,12 @@ void LeerYaw() {
 
 	if (registroImu.activo) {
 		noInterrupts();
-		long odoL = movement.odoLeft;
-		long odoR = movement.odoRight;
+		movimiento::Pulsos odo = movimiento::odometria();
 		interrupts();
 		if (registroImu.Lleno()) {
 			EnviarRegistroImu();
 		}
-		registroImu.AgregarEncoders(vaciadoUs, odoL, odoR);
+		registroImu.AgregarEncoders(vaciadoUs, odo.izquierda, odo.derecha);
 	}
 
 	if (gotQuaternion) {
@@ -269,7 +268,7 @@ void LeerYaw() {
 // Se llama en cada lectura de la IMU. El paso de tiempo es el real medido con
 // millis(), no el nominal, porque el termino de tiempo de Q tiene que medir
 // segundos y no llamadas. El avance sale de los acumuladores CRUDOS de la ISR
-// (odoLeft/odoRight), que nadie resetea: los del lazo de control se ponen en
+// (movimiento::odometria), que nadie resetea: los del lazo de control se ponen en
 // cero entre instrucciones y no ven el avance por inercia ni el de
 // SEARCH_APPROACH. Los encoders son de cuadratura con signo, asi que un
 // retroceso da un delta negativo y se respeta tal cual; en un giro las ruedas
@@ -284,11 +283,12 @@ void EkfTick() {
 	static unsigned long prevTickMs = 0;
 
 	unsigned long nowMs = millis();
+	movimiento::Pulsos odo = movimiento::odometria();
 	if (!yawInit) {
 		prevYaw = yaw;
 		prevTickMs = nowMs;
-		prevOdoLeft = movement.odoLeft;
-		prevOdoRight = movement.odoRight;
+		prevOdoLeft = odo.izquierda;
+		prevOdoRight = odo.derecha;
 		yawInit = true;
 		return;
 	}
@@ -305,12 +305,10 @@ void EkfTick() {
 	}
 	prevYaw = yaw;
 
-	long currentOdoLeft = movement.odoLeft;
-	long currentOdoRight = movement.odoRight;
-	float travelledMm = ((currentOdoLeft - prevOdoLeft) * millimetersPerPulseLeft +
-	                     (currentOdoRight - prevOdoRight) * millimetersPerPulseRight) * 0.5f;
-	prevOdoLeft = currentOdoLeft;
-	prevOdoRight = currentOdoRight;
+	float travelledMm = ((odo.izquierda - prevOdoLeft) * movimiento::mmPorPulsoIzq() +
+	                     (odo.derecha - prevOdoRight) * movimiento::mmPorPulsoDer()) * 0.5f;
+	prevOdoLeft = odo.izquierda;
+	prevOdoRight = odo.derecha;
 
 	ekf.Predict(travelledMm, dYaw * yawScale, dtS);
 }

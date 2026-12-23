@@ -71,7 +71,7 @@ void SendPose() {
 	snprintf(buffer, sizeof(buffer), message, obstacles.obstacleSensors,
 	         robotPose.x, robotPose.y, robotPose.angle);
 	SendMessage(robots["Broadcast"], buffer);
-	movement.previousMillis = millis();
+	movimiento::marcarReloj();
 }
 
 //******************************************************************************
@@ -246,12 +246,7 @@ void HandlePID(const std::array<String, 6> &arguments) {
 	float ki = arguments[2].toFloat();
 	float kd = arguments[3].toFloat();
 
-	leftControl.pidConst.kp  = kp;
-	leftControl.pidConst.ki  = ki;
-	leftControl.pidConst.kd  = kd;
-	rightControl.pidConst.kp = kp;
-	rightControl.pidConst.ki = ki;
-	rightControl.pidConst.kd = kd;
+	movimiento::fijarGanancias(kp, ki, kd);
 
 	char pidBuf[100];
 	if (arguments[4] == "SAVE") {
@@ -275,12 +270,7 @@ void HandleKalmanPID(const std::array<String, 6> &arguments) {
 	float H = arguments[2].toFloat();
 	float Q = arguments[3].toFloat();
 
-	leftControl.kf.R = R;
-	leftControl.kf.H = H;
-	leftControl.kf.Q = Q;
-	rightControl.kf.R = R;
-	rightControl.kf.H = H;
-	rightControl.kf.Q = Q;
+	movimiento::fijarFiltro(R, H, Q);
 	SendMessage(robots["Base"], "Filtro de kalman modificado");
 }
 
@@ -401,8 +391,7 @@ void HandleSetPPR(const std::array<String, 6> &arguments) {
 	bool permanent = (arguments[2] == "SAVE");
 
 	if (newPPR > pprMin && newPPR < pprMax) {
-		pulsesPerRev = newPPR;
-		UpdateMillimetersPerPulse();
+		movimiento::fijarPulsosPorVuelta(newPPR);
 
 		char buffer[100];
 		if (permanent) {
@@ -431,7 +420,7 @@ void HandleGetPPR(const std::array<String, 6> &arguments) {
 	char buffer[100];
 	snprintf(buffer, sizeof(buffer),
 	         "Robot %s - PPR actual: %.2f, Chip ID: %04X%08X", robotID.c_str(),
-	         pulsesPerRev, (uint16_t)(ESP.getEfuseMac() >> 32),
+	         movimiento::pulsosPorVuelta(), (uint16_t)(ESP.getEfuseMac() >> 32),
 	         (uint32_t)ESP.getEfuseMac());
 	SendMessage(robots["Base"], buffer);
 }
@@ -893,7 +882,7 @@ void HandleClearEvasion(const std::array<String, 6> &arguments) {
 //   FENCE|x0|y0|x1|y1  cerca virtual del RANDOM_WALK (la manda la Base al
 //                      registrar); FENCE|0 la apaga
 //   YAW_SCALE|x[|SAVE] escala del gyro; con SAVE queda en NVS
-//   WHEEL_BAL|b[|SAVE] balance de ruedas (ver wheelBalance), entre -0.05 y
+//   WHEEL_BAL|b[|SAVE] balance de ruedas (ver movimiento::fijarBalance), entre -0.05 y
 //                      0.05; con SAVE queda en NVS
 //
 // Los valores fuera de rango se ignoran sin responder.
@@ -1005,14 +994,13 @@ void HandleNavConfig(const std::array<String, 6> &arguments) {
 	} else if (arguments[1] == "WHEEL_BAL") {
 		float newBalance = arguments[2].toFloat();
 		if (fabsf(newBalance) <= wheelBalanceMax) {
-			wheelBalance = newBalance;
-			UpdateMillimetersPerPulse();
+			movimiento::fijarBalance(newBalance);
 			bool save = (arguments[3] == "SAVE");
 			if (save) {
-				configuracion::guardarBalanceRuedas(wheelBalance);
+				configuracion::guardarBalanceRuedas(newBalance);
 			}
 			char buf[70];
-			snprintf(buf, sizeof(buf), "NAV_CONFIG: wheel_bal=%.4f%s", wheelBalance,
+			snprintf(buf, sizeof(buf), "NAV_CONFIG: wheel_bal=%.4f%s", newBalance,
 			         save ? " (guardado)" : "");
 			SendMessage(robots["Base"], buf);
 		}
@@ -1094,12 +1082,12 @@ void HandleSelftest(const std::array<String, 6> &arguments) {
 	const int selftestPhases = 3;
 	int pct = (arguments[1] != "") ? arguments[1].toInt() : selftestDefaultPct;
 	pct = constrain(pct, selftestMinPct, selftestMaxPct);
-	int pwm = (int)(maxPWMValue * pct / 100.0f);
+	int pwm = (int)(movimiento::pwmMaximo * pct / 100.0f);
 
 	instructionList.clear();
 	nav.Reset();
 	state = STOP;
-	ConfigureHBridge(0, 0);
+	movimiento::frenar();
 
 	char buf[190];
 	snprintf(buf, sizeof(buf), "SELFTEST: inicio (PWM %d%%) — bateria=%s IMU=%d",
@@ -1108,28 +1096,24 @@ void HandleSelftest(const std::array<String, 6> &arguments) {
 	SendMessage(robots["Base"], buf);
 
 	for (int fase = 0; fase < selftestPhases; fase++) {
-		noInterrupts();
-		movement.leftPulseCount = 0;
-		movement.rightPulseCount = 0;
-		interrupts();
+		movimiento::reiniciarPulsos();
 		float yaw0 = yaw;
 
 		int lp = (fase == 1) ? 0 : pwm;
 		int rp = (fase == 0) ? 0 : pwm;
-		ConfigureHBridge(lp, rp);
+		movimiento::aplicarPwm(lp, rp);
 		unsigned long t0 = millis();
 		while (millis() - t0 < selftestStepMs) {
 			LeerYaw();
 			delay(selftestPollMs);
 		}
-		ConfigureHBridge(0, 0);
+		movimiento::frenar();
 		delay(selftestSettleMs);
 		LeerYaw();
 
-		noInterrupts();
-		int lc = movement.leftPulseCount;
-		int rc = movement.rightPulseCount;
-		interrupts();
+		movimiento::Pulsos pulsos = movimiento::pulsosTramo();
+		int lc = pulsos.izquierda;
+		int rc = pulsos.derecha;
 		float dyaw = yaw - yaw0;
 		if (dyaw > 180.0f) {
 			dyaw -= 360.0f;
@@ -1191,7 +1175,7 @@ void HandleGetStatus(const std::array<String, 6> &arguments) {
 	    nav.goalX, nav.goalY,
 	    yaw, (int)imuAvailable,
 	    ekf.x, ekf.y, ekf.AngleDeg(),
-	    pulsesPerRev, yawScale, wheelBalance, (int)ekfNavEnabled);
+	    movimiento::pulsosPorVuelta(), yawScale, movimiento::balance(), (int)ekfNavEnabled);
 	SendMessage(robots["Base"], buffer);
 }
 

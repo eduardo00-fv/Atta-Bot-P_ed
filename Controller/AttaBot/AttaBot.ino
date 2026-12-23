@@ -28,16 +28,7 @@ bool serialReply = false;
 // DEFINICIÓN DE PINES
 // ============================================================================
 
-#define leftMotorForward 12
-#define leftMotorBackward 14
-#define rightMotorForward 13
-#define rightMotorBackward 15
-
-#define leftEncoderC1 32
-#define leftEncoderC2 35
-#define rightEncoderC1 23
-#define rightEncoderC2 25
-
+// Los pines de motores y encoders estan en src/movimiento/movimiento.cpp.
 #define enableLeftInfraredSensor 5
 #define leftInfraredSensor 33
 // GPIO 26 libre: era el servo frontal, retirado el 2026-07-29.
@@ -48,15 +39,6 @@ bool serialReply = false;
 #define ledPin 2
 #define AD0_VAL 1
 #define NUM_LEDS 1
-
-// Los motores van a 20 kHz, fuera del rango audible: a 1 kHz zumbaban. A esa
-// frecuencia el LEDC da como mucho 11 bits (frecuencia x 2^bits <= 80 MHz), pero
-// el PID, sus ganancias guardadas en NVS, el piso de minPWMValue y el SELFTEST
-// estan todos en cuentas de 14 bits. Por eso el firmware sigue pensando en 14
-// bits (pwm_resolution) y solo ConfigureHBridge baja el valor a los 11 del pin.
-#define pwm_freq 20000
-#define pwm_resolution 14
-#define pwm_out_resolution 11
 
 // ============================================================================
 // CONSTANTES DEL SISTEMA
@@ -79,22 +61,8 @@ const float pprMin = 100;
 const float pprMax = 5000;
 
 // Constantes del robot
-float pulsesPerRev = 574;
-const double wheelDiameterMm = 44.5;
-const float wheelCircumference = PI * wheelDiameterMm;
-float millimetersPerPulse = wheelCircumference / pulsesPerRev;
-// Balance de ruedas. Las dos ruedas no avanzan lo mismo por pulso (diametro,
-// montaje) y el control iguala distancias de encoder, asi que sin esto el robot
-// se curva al avanzar. La izquierda avanza millimetersPerPulse * (1 +
-// wheelBalance) por pulso y la derecha millimetersPerPulse * (1 -
-// wheelBalance). Se mide con la camara y se fija con
-// NAV_CONFIG|WHEEL_BAL|b[|SAVE]: un robot que se curva a la derecha (la
-// izquierda anda de mas) lleva b positivo, b = giro * centerToWheelDistance /
-// avance, con el giro en radianes. Atta_1 se curvaba 7 grados cada 500 mm
-// (2026-12-11), b ~ 0.01.
-float wheelBalance = 0.0f;
-float millimetersPerPulseLeft = millimetersPerPulse;
-float millimetersPerPulseRight = millimetersPerPulse;
+// Los pulsos por revolucion, el balance de ruedas y los mm por pulso son de
+// src/movimiento/.
 // Los dos se ajustan en vivo desde la Base y se persisten: la media distancia
 // entre ruedas con NAV_CONFIG|WHEEL_DIST y la escala del gyro con
 // NAV_CONFIG|YAW_SCALE|x|SAVE. yawScale es la razon entre el giro fisico y el
@@ -131,34 +99,6 @@ inline float DegToRad(float degrees) {
 inline float DegToArc(float degrees) {
 	return DegToRad(degrees) * centerToWheelDistance;
 }
-
-// Muestreo y velocidad
-const unsigned int samplingTime = 10;
-const float samplingTimeS = samplingTime * 0.001;
-const unsigned int steadyStateTime = 800;
-const float distanceOffset = 1 * millimetersPerPulse;
-const float baseSpeed = millimetersPerPulse / samplingTimeS;
-// La velocidad maxima es este multiplo de un pulso por periodo de muestreo.
-const int maxSpeedFactor = 5;
-const float maxSpeed = baseSpeed * maxSpeedFactor;
-const float minSpeed = 12;
-// Rampas de la velocidad objetivo, en mm/s². Con el escalon de antes la
-// referencia saltaba a maxSpeed de golpe: el PI acumulaba integral mientras la
-// rueda vencia la zona muerta y despues se pasaba (en un TURN|360 Atta_1 y
-// Atta_3 llegaban a ~145 mm/s con 116 de referencia). Con estos valores el
-// arranque dura ~0.2 s y el frenado empieza a ~17 mm del final.
-const float speedAccel = 500;
-const float speedDecel = 400;
-
-// Control PID
-const int maxPWMValue = (1 << pwm_resolution) - 1;
-// Bits que se descartan al pasar del PWM logico al del pin.
-const int pwmOutShift = pwm_resolution - pwm_out_resolution;
-// Fraccion del PWM maximo por debajo de la cual los motores no arrancan.
-const double minPwmFraction = 0.20;
-const int minPWMValue = maxPWMValue * minPwmFraction;
-PidConstants pidSpeed(110, 375, 2);
-KalmanFilter kfPID(6.0, 1.0, 1.0);
 
 // Sensores de obstáculos
 const int observationPeriod = 28800;
@@ -492,7 +432,6 @@ const uint16_t colorMinClear = 10;
 float colorMatchK = colorMatchKDefault;
 
 ObstacleState obstacles;
-MovementMetrics movement;
 LedController ledCtrl;
 
 // Lectura del IMU a 50Hz. La tasa del DMP esta sin medir (ver LeerYaw):
@@ -522,9 +461,6 @@ unsigned long currentMillis = millis();
 // mitad de camino, la continuacion se va con ella y el proximo RANDOMW arranca
 // con su duracion entera en vez de heredar un reloj viejo.
 unsigned long rwDeadlineMs = 0;
-int millisDifference;
-int pastLeftEncoder = 0;
-int pastRightEncoder = 0;
 
 // Variables de sensores
 unsigned long currentMicros = micros();
@@ -614,12 +550,6 @@ const unsigned long evasionCooldown = 2000;
 bool resumeScheduled = false;
 bool obstacleDetected = false;
 
-// Controladores PID
-PidController leftControl(kfPID, pidSpeed, samplingTimeS, minPWMValue,
-                          maxPWMValue);
-PidController rightControl(kfPID, pidSpeed, samplingTimeS, minPWMValue,
-                           maxPWMValue);
-
 // Hardware
 Adafruit_APDS9960 frontSensor;
 CRGB leds[NUM_LEDS];
@@ -651,7 +581,6 @@ const byte i2cAddressLimit = 127;
 // Setup y configuración
 void SetupFrontSensor();
 void WiFiStatus();
-void UpdateMillimetersPerPulse();
 void InitializePPR();
 void SavePPR(float newPPR);
 void InitializePID();
@@ -672,15 +601,9 @@ void SetColorExposure(uint8_t gain, uint16_t ms);
 void ReadColorRaw(uint16_t &r, uint16_t &g, uint16_t &b, uint16_t &c);
 void SaveColorWhiteBalance(uint16_t r, uint16_t g, uint16_t b);
 void ResetPID();
-void ConfigureHBridge(int leftWheelPWM, int rightWheelPWM);
 
 // Movimiento
-bool UpdateWheelSpeeds();
 bool MoveDistanceByWheel(float leftDistance, float rightDistance);
-void CreepForward(float speed);
-float DesiredSpeed(float distance, float wheelDistance, float previousSpeed);
-bool IsStationary(float currentLeftSpeed, float currentRightSpeed,
-                  float leftWheelDistance, float rightWheelDistance);
 void SelectMovementRW();
 void QueueReturnToZone(float x0, float y0, float x1, float y1, const char *zoneName);
 bool NearFence(bool outwardOnly);
@@ -760,51 +683,6 @@ void I2CScan() {
 }
 
 //******************************************************************************
-// Cuenta los pulsos del encoder en cuadratura de la rueda izquierda.
-//
-// Junta la lectura anterior de los dos canales con la nueva y, segun la
-// transicion, suma o resta un pulso: los cuatro codigos de cada lista son los
-// pasos validos hacia adelante y hacia atras. Asi el conteo lleva signo y los
-// rebotes (transiciones invalidas) no cuentan. Actualiza el contador del lazo
-// de control y el acumulado crudo que usa el EKF.
-//******************************************************************************
-void IRAM_ATTR LeftWheelPulses() {
-	int MSB = digitalRead(leftEncoderC2);
-	int LSB = digitalRead(leftEncoderC1);
-	int encoder = (MSB << 1) | LSB;
-	int sum = (pastLeftEncoder << 2) | encoder;
-	if (sum == 0b1101 || sum == 0b0100 || sum == 0b0010 || sum == 0b1011) {
-		movement.leftPulseCount++;
-		movement.odoLeft++;
-	} else if (sum == 0b1110 || sum == 0b0111 || sum == 0b0001 || sum == 0b1000) {
-		movement.leftPulseCount--;
-		movement.odoLeft--;
-	}
-	pastLeftEncoder = encoder;
-}
-
-//******************************************************************************
-// Cuenta los pulsos del encoder en cuadratura de la rueda derecha.
-//
-// Espejo de LeftWheelPulses, con los canales en el orden que corresponde al
-// montaje de ese lado.
-//******************************************************************************
-void IRAM_ATTR RightWheelPulses() {
-	int MSB = digitalRead(rightEncoderC1);
-	int LSB = digitalRead(rightEncoderC2);
-	int encoder = (MSB << 1) | LSB;
-	int sum = (pastRightEncoder << 2) | encoder;
-	if (sum == 0b1101 || sum == 0b0100 || sum == 0b0010 || sum == 0b1011) {
-		movement.rightPulseCount++;
-		movement.odoRight++;
-	} else if (sum == 0b1110 || sum == 0b0111 || sum == 0b0001 || sum == 0b1000) {
-		movement.rightPulseCount--;
-		movement.odoRight--;
-	}
-	pastRightEncoder = encoder;
-}
-
-//******************************************************************************
 // Anota el instante en que el infrarrojo izquierdo ve un obstaculo.
 //
 // Solo registra el tiempo: el filtro por duracion minima corre en ReadSensors,
@@ -853,18 +731,18 @@ void LowBattery() {
 //******************************************************************************
 void InitializePPR() {
 	configuracion::Calibracion cal = configuracion::cargar(
-	    pulsesPerRev, centralIRThresholdDefault, colorMatchKDefault);
+	    movimiento::pulsosPorVuelta(), centralIRThresholdDefault,
+	    colorMatchKDefault);
 
-	pulsesPerRev = cal.ppr;
+	movimiento::fijarPulsosPorVuelta(cal.ppr);
 	if (cal.pprNuevo) {
-		DebugSerialPrintf("PPR inicial guardado: %.2f\n", pulsesPerRev);
+		DebugSerialPrintf("PPR inicial guardado: %.2f\n", cal.ppr);
 	} else {
-		DebugSerialPrintf("PPR cargado desde memoria: %.2f\n", pulsesPerRev);
+		DebugSerialPrintf("PPR cargado desde memoria: %.2f\n", cal.ppr);
 	}
 
-	wheelBalance = cal.balanceRuedas;
-	DebugSerialPrintf("Balance de ruedas: %.4f\n", wheelBalance);
-	UpdateMillimetersPerPulse();
+	movimiento::fijarBalance(cal.balanceRuedas);
+	DebugSerialPrintf("Balance de ruedas: %.4f\n", cal.balanceRuedas);
 
 	yawScale = cal.yawScale;
 	DebugSerialPrintf("Yaw scale: %.4f\n", yawScale);
@@ -904,8 +782,8 @@ void SaveColorWhiteBalance(uint16_t r, uint16_t g, uint16_t b) {
 //******************************************************************************
 // Guarda en NVS un valor de pulsos por revolucion.
 //
-// Solo lo persiste: quien lo llama tiene que actualizar pulsesPerRev y llamar a
-// UpdateMillimetersPerPulse para que rija en esta sesion.
+// Solo lo persiste: quien lo llama tiene que usar ademas
+// movimiento::fijarPulsosPorVuelta para que rija en esta sesion.
 //
 // @param newPPR Pulsos por revolucion de rueda.
 //******************************************************************************
@@ -924,23 +802,18 @@ void SavePPR(float newPPR) {
 void InitializePID() {
 	int savedRes;
 	float kp, ki, kd;
-	configuracion::EstadoPID pid = configuracion::cargarPID(pwm_resolution, kp, ki, kd, savedRes);
+	configuracion::EstadoPID pid = configuracion::cargarPID(movimiento::resolucionPwm, kp, ki, kd, savedRes);
 
 	if (pid == configuracion::EstadoPID::Valido) {
-		leftControl.pidConst.kp  = kp;
-		leftControl.pidConst.ki  = ki;
-		leftControl.pidConst.kd  = kd;
-		rightControl.pidConst.kp = kp;
-		rightControl.pidConst.ki = ki;
-		rightControl.pidConst.kd = kd;
+		movimiento::fijarGanancias(kp, ki, kd);
 		DebugSerialPrintf("PID cargado desde flash: Kp=%.2f Ki=%.2f Kd=%.3f\n", kp, ki, kd);
 	} else {
 		if (pid == configuracion::EstadoPID::OtraResolucion) {
 			DebugSerialPrintf("PID en flash descartado: guardado con %d-bit, actual %d-bit\n",
-			                  savedRes, pwm_resolution);
+			                  savedRes, movimiento::resolucionPwm);
 		}
-		DebugSerialPrintf("PID usando defaults: Kp=%.2f Ki=%.2f Kd=%.3f\n",
-		                  leftControl.pidConst.kp, leftControl.pidConst.ki, leftControl.pidConst.kd);
+		movimiento::ganancias(kp, ki, kd);
+		DebugSerialPrintf("PID usando defaults: Kp=%.2f Ki=%.2f Kd=%.3f\n", kp, ki, kd);
 	}
 }
 
@@ -952,9 +825,9 @@ void InitializePID() {
 // @param kd Ganancia derivativa.
 //******************************************************************************
 void SavePID(float kp, float ki, float kd) {
-	configuracion::guardarPID(pwm_resolution, kp, ki, kd);
+	configuracion::guardarPID(movimiento::resolucionPwm, kp, ki, kd);
 	DebugSerialPrintf("PID guardado (%d-bit): Kp=%.2f Ki=%.2f Kd=%.3f\n",
-	                  pwm_resolution, kp, ki, kd);
+	                  movimiento::resolucionPwm, kp, ki, kd);
 }
 
 //******************************************************************************
@@ -968,17 +841,6 @@ void SavePID(float kp, float ki, float kd) {
 void SaveIMUBias(BiasStore* store) {
 	configuracion::guardarBiasIMU(*store);
 	DebugSerialPrintln("Bias IMU guardados en Preferences");
-}
-
-//******************************************************************************
-// Recalcula la conversion de pulsos de encoder a milimetros.
-//
-// Hay que llamarla despues de cambiar pulsesPerRev o wheelBalance.
-//******************************************************************************
-void UpdateMillimetersPerPulse() {
-	millimetersPerPulse = wheelCircumference / pulsesPerRev;
-	millimetersPerPulseLeft = millimetersPerPulse * (1.0f + wheelBalance);
-	millimetersPerPulseRight = millimetersPerPulse * (1.0f - wheelBalance);
 }
 
 //******************************************************************************
@@ -1030,23 +892,7 @@ void setup() {
 	}
 
 	DebugSerialPrintln("[3] Inicializando motores PWM...");
-	bool pwmOk = ledcAttach(leftMotorForward,  pwm_freq, pwm_out_resolution)
-	           & ledcAttach(leftMotorBackward,  pwm_freq, pwm_out_resolution)
-	           & ledcAttach(rightMotorForward,  pwm_freq, pwm_out_resolution)
-	           & ledcAttach(rightMotorBackward, pwm_freq, pwm_out_resolution);
-	if (!pwmOk) {
-		DebugSerialPrintf("[3] ERROR: ledcAttach falló — freq=%d res=%d "
-		                  "incompatibles, o algo más se quedó con el "
-		                  "reloj del LEDC (ver nota en [2])\n",
-		                  pwm_freq, pwm_out_resolution);
-	}
-	ledcWrite(leftMotorForward, pwmProbeDuty);
-	uint32_t realPwmFreq = ledcReadFreq(leftMotorForward);
-	ledcWrite(leftMotorForward, 0);
-	DebugSerialPrintf("[3] Motores PWM: %dHz %d-bit en el pin, %d-bit logico "
-	                  "(max=%d) %s — real=%uHz\n",
-	                  pwm_freq, pwm_out_resolution, pwm_resolution, maxPWMValue,
-	                  pwmOk ? "OK" : "FALLO", realPwmFreq);
+	movimiento::iniciarMotores();
 
 	DebugSerialPrintln("[4] Inicializando I2C...");
 	Wire.begin();
@@ -1071,19 +917,7 @@ void setup() {
 	DebugSerialPrintln("[7] OTA y UDP OK");
 
 	DebugSerialPrintln("[8] Configurando encoders...");
-	pinMode(leftEncoderC1, INPUT_PULLUP);
-	pinMode(leftEncoderC2, INPUT);
-	pinMode(rightEncoderC1, INPUT_PULLUP);
-	pinMode(rightEncoderC2, INPUT_PULLUP);
-
-	attachInterrupt(digitalPinToInterrupt(leftEncoderC1), LeftWheelPulses,
-	                CHANGE);
-	attachInterrupt(digitalPinToInterrupt(leftEncoderC2), LeftWheelPulses,
-	                CHANGE);
-	attachInterrupt(digitalPinToInterrupt(rightEncoderC1), RightWheelPulses,
-	                CHANGE);
-	attachInterrupt(digitalPinToInterrupt(rightEncoderC2), RightWheelPulses,
-	                CHANGE);
+	movimiento::iniciarEncoders();
 	DebugSerialPrintln("[8] Encoders OK");
 
 	DebugSerialPrintln("[9] Configurando sensores infrarrojos...");
