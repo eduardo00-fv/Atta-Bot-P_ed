@@ -160,6 +160,12 @@ int main() {
 
 	manda("GET_STATUS");
 	CHECK(enviados("STATUS|ID:1|") == 1);
+	// Con vueltas de 1 ms el lazo va justo a 10; CONFIG|DEBUG lo cuenta de nuevo.
+	CHECK(udpFalso.enviados.back().find("|Lazo:(n=0,") == std::string::npos);
+	CHECK(udpFalso.enviados.back().find("min=10,med=10.0,max=10,tarde=0%)") != std::string::npos);
+	manda("CONFIG|DEBUG|0");
+	manda("GET_STATUS");
+	CHECK(udpFalso.enviados.back().find("|Lazo:(n=0,min=0,med=0.0,max=0,tarde=0%)") != std::string::npos);
 
 	FIN("firmware");
 }

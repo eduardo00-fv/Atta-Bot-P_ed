@@ -153,6 +153,7 @@ void HandleConfig(const std::array<String, 6> &arguments) {
 		blindNavSteps = 0;
 		SendMessage(robots["Base"], "CONFIG|RECEIVED");
 		debugUdp = 0;
+		movimiento::reiniciarRitmo();
 		countMessages = 0;
 
 	} else if (arguments[1] == "SAVE") {
@@ -186,6 +187,7 @@ void HandleConfig(const std::array<String, 6> &arguments) {
 
 	} else if (arguments[1] == "DEBUG") {
 		debugUdp = arguments[2].toInt();
+		movimiento::reiniciarRitmo();
 		SendMessage(robots["Base"], debugUdp != 0 ? "Modo debug activado"
 		                                          : "Modo debug desactivado");
 
@@ -1145,20 +1147,24 @@ void HandleEKFNav(const std::array<String, 6> &arguments) {
 // GET_STATUS: informa el estado completo del robot en una linea STATUS|...
 //
 // Incluye estado de la FSM, navegacion, sensores con su proximidad cruda, umbral
-// y mascaras, pose, objetivo, IMU, EKF y calibracion. ir_check.py y la Base la
+// y mascaras, pose, objetivo, IMU, EKF y calibracion. Lazo es cuanto tardaron de
+// verdad los pasos de control (ms) desde CONFIG|START o CONFIG|DEBUG|n; tarde es
+// la fraccion que paso de 15 ms. ir_check.py y la Base la
 // parsean por campo.
 //
 // @param arguments Comando partido (sin argumentos).
 //******************************************************************************
 void HandleGetStatus(const std::array<String, 6> &arguments) {
-	char buffer[300];
+	movimiento::Ritmo ritmo = movimiento::ritmo();
+	char buffer[400];
 	snprintf(
 	    buffer, sizeof(buffer),
 	    "STATUS|ID:%s|State:%d|NAV:%d|Evading:%d|Obs:%d|"
 	    "Sensors:L%d-C%d-R%d|Prox:%d|Thr:%d|Mask:L%d-C%d-R%d|"
 	    "Pos:(%.1f,%.1f,%.1f)|"
 	    "Goal:(%.1f,%.1f)|Yaw:%.1f|IMU:%d|EKF:(%.0f,%.0f,%.0f)|"
-	    "Cal:(ppr=%.2f,yaw_s=%.4f,bal=%.4f)|EkfNav:%d",
+	    "Cal:(ppr=%.2f,yaw_s=%.4f,bal=%.4f)|EkfNav:%d|"
+	    "Lazo:(n=%lu,min=%d,med=%.1f,max=%d,tarde=%.0f%%)",
 	    robotID.c_str(), state, (int)nav.isActive, (int)isEvading,
 	    (int)obstacles.HasAnyObstacle(), (int)obstacles.leftObstacle,
 	    (int)obstacles.centralObstacle, (int)obstacles.rightObstacle,
@@ -1168,7 +1174,9 @@ void HandleGetStatus(const std::array<String, 6> &arguments) {
 	    nav.goalX, nav.goalY,
 	    yaw, (int)imuAvailable,
 	    ekf.x, ekf.y, ekf.AngleDeg(),
-	    movimiento::pulsosPorVuelta(), yawScale, movimiento::balance(), (int)ekfNavEnabled);
+	    movimiento::pulsosPorVuelta(), yawScale, movimiento::balance(), (int)ekfNavEnabled,
+	    ritmo.pasos, ritmo.minimoMs, ritmo.medioMs(), ritmo.maximoMs,
+	    ritmo.porcentajeTarde());
 	SendMessage(robots["Base"], buffer);
 }
 

@@ -138,7 +138,7 @@ Un robot que se curva a la derecha al avanzar lleva `b` positivo.
 
 | comando | argumentos |
 |---|---|
-| `GET_STATUS` | — estado completo: FSM, sensores, pose, yaw, IMU, EKF, calibración |
+| `GET_STATUS` | — estado completo: FSM, sensores, pose, yaw, IMU, EKF, calibración y ritmo del lazo de control (`Lazo`: pasos, mín/medio/máx en ms y % de 15 ms o más, desde `CONFIG\|START` o `CONFIG\|DEBUG\|n`) |
 | `GET_YAW` | — solo el yaw de la IMU |
 | `EKF_NAV` | `<0\|1>` — ⚠ **dejar en 0** (ver más abajo) |
 | `CONFIG` | `SAVE\|<id>` — registra el robot en la Base |

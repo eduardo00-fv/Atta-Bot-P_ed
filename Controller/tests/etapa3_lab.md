@@ -23,3 +23,16 @@ Un robot calibrado, con `CONFIG|DEBUG|1`:
 | 8 | Caída del WiFi | ruedas en el aire, `RANDOMW\|120`, apagar el AP 20 s | Frena y reconecta | |
 
 Con `CONFIG|DEBUG|2` el detalle por paso tiene que salir con el formato de siempre.
+
+## Medir el lazo de control (hallazgo 7)
+
+`GET_STATUS` termina en `Lazo:(n=..,min=..,med=..,max=..,tarde=..%)`: cuánto
+tardó de verdad cada paso, en ms, contra los 10 nominales (`tarde` = 15 ms o más).
+Se cuenta desde `CONFIG|START` o `CONFIG|DEBUG|n`. Pedirlo con el robot quieto.
+
+1. `CONFIG|DEBUG|0`, `MOVE|640`, `GET_STATUS`.
+2. `CONFIG|DEBUG|0`, `RANDOMW|60`, `GET_STATUS`.
+3. `CONFIG|DEBUG|2`, `MOVE|640`, `GET_STATUS` (el 18-12 dio mediana 14, máximo 28).
+
+Si sin trazas `med` queda en 10-11, el hallazgo 7 no hace falta arreglarlo. Si
+pasa de 11, usar el tiempo medido en la velocidad y en el PID, con prueba aparte.

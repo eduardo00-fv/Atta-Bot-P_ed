@@ -54,6 +54,23 @@ struct Paso {
 };
 
 //******************************************************************************
+// Cuanto tardo de verdad cada paso de control, contra los periodoMs nominales.
+//
+// Solo cuenta pasos seguidos de un mismo tramo: el primero despues de reiniciar(),
+// frenar() o marcarReloj() mide la pausa y no el lazo.
+//******************************************************************************
+struct Ritmo {
+	unsigned long pasos = 0;
+	unsigned long sumaMs = 0;
+	int minimoMs = 0;
+	int maximoMs = 0;
+	unsigned long tarde = 0;   // pasos de una vez y media el periodo o mas
+
+	float medioMs() const { return pasos ? (float)sumaMs / pasos : 0.0f; }
+	float porcentajeTarde() const { return pasos ? 100.0f * tarde / pasos : 0.0f; }
+};
+
+//******************************************************************************
 // Toma los canales del LEDC para los motores y verifica la frecuencia real.
 //
 // ledcSetClockSource() tiene que haber corrido antes: ver setup().
@@ -169,6 +186,12 @@ Pulsos odometria();
 //         el su detalle.
 //******************************************************************************
 bool huboPaso(Paso &paso);
+
+//******************************************************************************
+// @return El ritmo del lazo acumulado desde reiniciarRitmo().
+//******************************************************************************
+Ritmo ritmo();
+void reiniciarRitmo();
 
 //******************************************************************************
 // Reloj del lazo: millis() del ultimo paso de control o del ultimo marcarReloj().

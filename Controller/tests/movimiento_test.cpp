@@ -166,5 +166,25 @@ int main() {
 	CERCA((izq.x - x0) / 3.0, 60, 6);
 	movimiento::frenar();
 
+	// Ritmo del lazo: solo pasos seguidos de un tramo.
+	movimiento::reiniciarRitmo();
+	CHECK(movimiento::ritmo().pasos == 0 && movimiento::ritmo().medioMs() == 0);
+	for (int ms : {500, 10, 14, 15, 25}) {   // el primero es la pausa previa
+		relojFalso += ms;
+		movimiento::avanzar(300, 300);
+	}
+	movimiento::Ritmo t = movimiento::ritmo();
+	CHECK(t.pasos == 4 && t.minimoMs == 10 && t.maximoMs == 25 && t.tarde == 2);
+	CERCA(t.medioMs(), 16, 1e-4);
+	CERCA(t.porcentajeTarde(), 50, 1e-4);
+	void (*pausas[])() = {movimiento::frenar, movimiento::reiniciar, movimiento::marcarReloj};
+	for (auto pausa : pausas) {
+		pausa();
+		relojFalso += 400;
+		movimiento::avanzar(300, 300);
+	}
+	CHECK(movimiento::ritmo().pasos == 4 && movimiento::ritmo().maximoMs == 25);
+	movimiento::frenar();
+
 	FIN("movimiento");
 }

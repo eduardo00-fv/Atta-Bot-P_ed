@@ -92,6 +92,10 @@ static unsigned long ultimoPasoMs = 0;
 static unsigned long ultimoGiroMs = 0;   // ultima vez que alguna rueda andaba
 static int duracionPasoMs = 0;
 
+static Ritmo ritmoLazo;
+// false si el proximo paso no sigue a otro del mismo tramo.
+static bool pasoSeguido = false;
+
 static bool pasoHecho = false;
 static Paso ultimoPaso = {};
 
@@ -261,6 +265,7 @@ void aplicarPwm(int izquierda, int derecha) {
 }
 
 void frenar() {
+	pasoSeguido = false;
 	aplicarPwm(0, 0);
 }
 
@@ -285,6 +290,33 @@ void reiniciar() {
 	velocidadDer = 0.0;
 	referenciaIzq = 0.0;
 	referenciaDer = 0.0;
+	pasoSeguido = false;
+}
+
+Ritmo ritmo() {
+	return ritmoLazo;
+}
+
+void reiniciarRitmo() {
+	ritmoLazo = Ritmo();
+	pasoSeguido = false;
+}
+
+static void anotarRitmo(int ms) {
+	if (pasoSeguido) {
+		if (ritmoLazo.pasos == 0 || ms < ritmoLazo.minimoMs) {
+			ritmoLazo.minimoMs = ms;
+		}
+		if (ms > ritmoLazo.maximoMs) {
+			ritmoLazo.maximoMs = ms;
+		}
+		ritmoLazo.pasos++;
+		ritmoLazo.sumaMs += ms;
+		if (2 * ms >= 3 * (int)periodoMs) {
+			ritmoLazo.tarde++;
+		}
+	}
+	pasoSeguido = true;
 }
 
 unsigned long relojMs() {
@@ -293,6 +325,7 @@ unsigned long relojMs() {
 
 void marcarReloj() {
 	ultimoPasoMs = millis();
+	pasoSeguido = false;
 }
 
 //******************************************************************************
@@ -312,6 +345,7 @@ static bool medirVelocidades() {
 		return false;
 	}
 	duracionPasoMs = transcurrido;
+	anotarRitmo(transcurrido);
 	ultimoPasoMs = ahora;
 
 	velocidadIzq = ((pulsosIzq - pasoPulsosIzq) * mmIzq) / periodoS;
