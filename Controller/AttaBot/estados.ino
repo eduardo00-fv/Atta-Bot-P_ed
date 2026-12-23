@@ -9,6 +9,49 @@
 // en AttaBot.ino y desde aca se ven directo, sin extern ni cabeceras.
 
 // ============================================================================
+// CORTAR LO QUE ESTA EN CURSO
+// ============================================================================
+
+//******************************************************************************
+// Vacia la cola para una conducta nueva sin cortar el movimiento en curso, que
+// termina solo.
+//
+// Con la cola se van el RESUME_AFTER_EVASION y el TURN de correccion que
+// estuvieran en ella, asi que tambien se olvida lo que guardaban: si no, la
+// proxima interrupcion creia que su RESUME ya estaba encolado y no lo encolaba,
+// y el proximo TURN arrancaba como si fuera una correccion (sin adelanto de
+// frenado).
+//******************************************************************************
+void VaciarCola() {
+	instructionList.clear();
+	intContext.Clear();
+	resumeScheduled = false;
+	if (!giro.activo) {
+		giro.Cancelar();
+	}
+}
+
+//******************************************************************************
+// Corta el movimiento en curso, vacia la cola y deja al robot quieto y listo
+// para la proxima instruccion.
+//
+// Es la unica forma de cortar un movimiento desde un comando. Antes cada uno
+// limpiaba una parte: un TURN cortado dejaba su objetivo y lo acumulado al TURN
+// siguiente, y un MOVE cortado pasaba por STOP como si hubiera un obstaculo
+// (CHECK_OBSTACLE fantasma y 600 ms de espera).
+//******************************************************************************
+void DetenerTodo() {
+	giro.Cancelar();
+	VaciarCola();
+	isEvading = false;
+	obstacles.Clear();
+	obstacleDetected = false;
+	movimiento::frenar();
+	movementReady = true;
+	state = STOP;
+}
+
+// ============================================================================
 // ESTADOS DE LA FSM
 // ============================================================================
 
@@ -532,10 +575,8 @@ void StateActiveEvasion() {
 			}
 		}
 		if (SearchCandidateInZone(aimDeg)) {
-			instructionList.clear();
+			VaciarCola();
 			obstacleDetected = false;
-			resumeScheduled = false;
-			intContext.Clear();
 			obstacles.Clear();
 			// StateSearchApproach arranca el reloj y el PI al entrar.
 			search.approachStart = 0;
@@ -784,7 +825,7 @@ void SearchEvadeAndResume() {
 		}
 		patrolMs = (unsigned long)remainingMs;
 	}
-	instructionList.clear();
+	VaciarCola();
 	fsmInstruction[0] = REVERSE;
 	fsmInstruction[1] = reverseDistance * 2;
 	instructionList.push_back(fsmInstruction);
@@ -899,12 +940,10 @@ void StateSearchApproach() {
 		              robotID.c_str(), search.targetColor, ox, oy);
 		search.Reset();
 		frontSensor.enableColor(false);
-		instructionList.clear();
 		// Queda quieto junto al objeto: con el ultimo movimiento cortado, STOP
 		// lo tomaba por un obstaculo y empezaba a evadirlo.
-		movementReady = true;
+		DetenerTodo();
 		ledCtrl.SetSolid(0, 255, 0, maxBrightness);
-		state = STOP;
 	} else {
 		SearchEvadeAndResume();
 	}
@@ -1162,9 +1201,7 @@ void ReadSerialCommands() {
 			              fsmInstruction[1]);
 
 		} else if (cmd == "STOP") {
-			instructionList.clear();
-			movimiento::frenar();
-			state = STOP;
+			DetenerTodo();
 			Serial.println("Robot detenido");
 
 		} else {

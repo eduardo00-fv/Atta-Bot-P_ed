@@ -133,9 +133,11 @@ void HandleConfig(const std::array<String, 6> &arguments) {
 		IPAddress ipAddress;
 		ipAddress.fromString(arguments[2]);
 		robots["Broadcast"] = ipAddress;
-		instructionList.clear();
-		isEvading = false;
-		obstacles.Clear();
+		DetenerTodo();
+		evasionTracker.Reset();
+		// El robot pudo cambiar de lugar entre sesiones: la primera pose vale.
+		lastPoseAcceptMs = 0;
+		poseRejectSinceMs = 0;
 		congregation.Reset();
 		disperse.Reset();
 		nav.Reset();
@@ -149,7 +151,6 @@ void HandleConfig(const std::array<String, 6> &arguments) {
 		ekf.Reset();
 		registroImu.Apagar();
 		blindNavSteps = 0;
-		state = STOP;
 		SendMessage(robots["Base"], "CONFIG|RECEIVED");
 		debugUdp = 0;
 		countMessages = 0;
@@ -537,7 +538,7 @@ void HandleMeet(const std::array<String, 6> &arguments) {
 	nav.Reset();
 	ekf.Reset();
 	blindNavSteps = 0;
-	instructionList.clear();
+	VaciarCola();
 
 	MessageDebugf("DEBUG: -1, ID: %s, MEET en (%.0f,%.0f), slot %d/%d, anillo %.0fmm",
 	              robotID.c_str(), congregation.globalTargetX,
@@ -573,7 +574,7 @@ void HandleCongregation(const std::array<String, 6> &arguments) {
 	congregation.totalFollowers = (arguments[3] != "") ? arguments[3].toInt() : 1;
 
 	nav.Reset();
-	instructionList.clear();
+	VaciarCola();
 
 	MessageDebugf("DEBUG: -1, ID: %s, Congregación iniciada. Líder: %s, slot: %d/%d",
 	              robotID.c_str(), congregation.leaderID.c_str(),
@@ -612,7 +613,7 @@ void HandleFormation(const std::array<String, 6> &arguments) {
 	disperse.Reset();
 
 	nav.Reset();
-	instructionList.clear();
+	VaciarCola();
 
 	MessageDebugf("DEBUG: -1, ID: %s, Formación %s. Líder: %s, slot: %d/%d, axis %.0f",
 	              robotID.c_str(), congregation.formationShape.c_str(),
@@ -667,7 +668,7 @@ void HandleNavigationTarget(const std::array<String, 6> &arguments) {
 	nav.isActive    = false;
 	ekf.Reset();
 	blindNavSteps = 0;
-	instructionList.clear();
+	VaciarCola();
 
 	fsmInstruction[0] = REQUEST_POSITION;
 	fsmInstruction[1] = 0;
@@ -781,8 +782,7 @@ void HandleCancelCongregation(const std::array<String, 6> &arguments) {
 	congregation.Reset();
 	disperse.Reset();
 	nav.Reset();
-	instructionList.clear();
-	state = STOP;
+	DetenerTodo();
 	MessageDebugf("DEBUG: -1, ID: %s, Congregación cancelada", robotID.c_str());
 }
 
@@ -801,7 +801,7 @@ void HandleDisperse(const std::array<String, 6> &arguments) {
 	disperse.Reset();
 	disperse.target = (arguments[1] != "") ? arguments[1].toFloat() : disperseDefaultTargetMm;
 	nav.Reset();
-	instructionList.clear();
+	VaciarCola();
 	MessageDebugf("DEBUG: -1, ID: %s, dispersión: separación objetivo %.0fmm",
 	              robotID.c_str(), disperse.target);
 	fsmInstruction[0] = REQUEST_POSITION;
@@ -859,12 +859,7 @@ void HandleNeighborPositions(const std::array<String, 6> &arguments) {
 // @param arguments Comando partido (sin argumentos).
 //******************************************************************************
 void HandleClearEvasion(const std::array<String, 6> &arguments) {
-	intContext.Clear();
-	isEvading = false;
-	resumeScheduled = false;
-	obstacles.Clear();
-	instructionList.clear();
-	state = STOP;
+	DetenerTodo();
 	MessageDebugf("DEBUG: -1, ID: %s, Sistema de evasión reseteado",
 	              robotID.c_str());
 }
@@ -1084,10 +1079,8 @@ void HandleSelftest(const std::array<String, 6> &arguments) {
 	pct = constrain(pct, selftestMinPct, selftestMaxPct);
 	int pwm = (int)(movimiento::pwmMaximo * pct / 100.0f);
 
-	instructionList.clear();
 	nav.Reset();
-	state = STOP;
-	movimiento::frenar();
+	DetenerTodo();
 
 	char buf[190];
 	snprintf(buf, sizeof(buf), "SELFTEST: inicio (PWM %d%%) — bateria=%s IMU=%d",
@@ -1236,7 +1229,7 @@ void HandleSearchObject(const std::array<String, 6> &arguments) {
 	}
 	search.active = true;
 	frontSensor.enableColor(true);
-	instructionList.clear();
+	DetenerTodo();
 	fsmInstruction[0] = RANDOM_WALK;
 	fsmInstruction[1] = searchPatrolDurationMs;
 	instructionList.push_back(fsmInstruction);
@@ -1295,7 +1288,7 @@ bool StartSampling(const String &a, const String &b, long seconds,
 	search.sampleEndMs = millis() + (unsigned long)seconds * 1000UL;
 	search.active = true;
 	frontSensor.enableColor(true);
-	instructionList.clear();
+	DetenerTodo();
 	fsmInstruction[0] = RANDOM_WALK;
 	fsmInstruction[1] = (unsigned long)seconds * 1000UL;
 	instructionList.push_back(fsmInstruction);
@@ -1590,9 +1583,6 @@ void HandleColorK(const std::array<String, 6> &arguments) {
 // ABORT_NAV: corta cualquier navegacion o busqueda en curso y deja el robot
 // quieto.
 //
-// Tambien apaga el seguimiento del giro por IMU, para que el proximo TURN
-// arranque de cero si se aborto a mitad de uno.
-//
 // @param arguments Comando partido (sin argumentos).
 //******************************************************************************
 void HandleAbortNav(const std::array<String, 6> &arguments) {
@@ -1604,9 +1594,7 @@ void HandleAbortNav(const std::array<String, 6> &arguments) {
 		frontSensor.enableColor(false);
 	}
 	search.Reset();
-	instructionList.clear();
-	giro.Cancelar();
-	state = STOP;
+	DetenerTodo();
 	SendMessage(robots["Base"], "GT abortado");
 	MessageDebugf("DEBUG: -1, ID: %s, Navegación abortada manualmente",
 	              robotID.c_str());

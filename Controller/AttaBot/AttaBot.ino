@@ -572,6 +572,8 @@ void SaveColorWhiteBalance(uint16_t r, uint16_t g, uint16_t b);
 void ResetPID();
 
 // Movimiento
+void VaciarCola();
+void DetenerTodo();
 bool MoveDistanceByWheel(float leftDistance, float rightDistance);
 void SelectMovementRW();
 void QueueReturnToZone(float x0, float y0, float x1, float y1, const char *zoneName);

@@ -115,19 +115,21 @@ tocar cualquier global.
 
 | archivo | qué lleva |
 |---|---|
-| `AttaBot.ino` | debug, pines, constantes, globales, declaraciones, ISR, `setup()` |
+| `AttaBot.ino` | debug, pines de sensores, constantes, globales, declaraciones, ISR de los sensores, `setup()` |
 | `comandos.ino` | protocolo con la base y un handler por comando UDP |
 | `estados.ino` | `loop()` y una función por estado de la FSM |
-| `navegacion.ino` | navegación reactiva, congregación, MEET, dispersión, formaciones |
+| `navegacion.ino` | navegación reactiva, congregación, MEET, dispersión, formaciones, SAMPLE y DECIDE |
 | `sensores.ino` | IR laterales, APDS9960 central, qué hacer si se cae la red |
-| `motores.ino` | PID por rueda, puente H, movimiento por distancia |
+| `motores.ino` | puente entre la FSM y `src/movimiento/`: trazas de cada paso |
 | `perifericos.ino` | LED, IMU y el EKF |
-| `utils.h` | contadores de encoder, LED; incluye los `src/` |
+| `utils.h` | LED; incluye los `src/` |
 | `secretos.h` | red WiFi del lab (no va a git; ver arriba) |
 | `src/configuracion/` | NVS: calibración del robot; el único que conoce las claves |
 | `src/red/` | WiFi, UDP del protocolo, OTA y reconexión |
 | `src/comun/depuracion.h` | macros `DebugSerial*` |
 | `src/comun/geometria.h` | pose, distancia, normalizar ángulos |
+| `src/movimiento/movimiento.h` | encoders, puente H, lazo de velocidad y tramos; el único que toca esos pines |
+| `src/movimiento/giro.h` | giro cerrado con el yaw de la IMU y sus correcciones |
 | `src/movimiento/control.h` | PID de rueda con su filtro de Kalman escalar |
 | `src/estimacion/ekf.h` | EKF de la pose (x, y, θ) con gate de Mahalanobis |
 | `src/decision/reglas.h` | estado de DECIDE: opinión, vecinos oídos |
@@ -149,8 +151,17 @@ cabecera de `src/` empieza a usar algo más de Arduino, deja de compilar ahí.
 una cambia de nombre, falla antes de que los robots pierdan su calibración.
 `red_test` hace lo mismo con la radio: caídas, reintentos y UDP.
 
+`movimiento_test` mueve dos ruedas simuladas por los pines, y `firmware_test`
+compila el sketch **entero** con las bibliotecas falsas de `stubs/firmware/`, le
+manda comandos por UDP y mira qué hace el robot.
+
+Para cortar un movimiento desde un comando hay una sola función, `DetenerTodo()`;
+para cambiar de conducta sin cortarlo, `VaciarCola()`. No usar
+`instructionList.clear()` directo: deja a medias el giro o la evasión en curso.
+
 Lo que las pruebas de PC no cubren (radio real, OTA, motores, sensores) se
-revisa en un robot con la lista de `Controller/tests/etapa0_lab.md`.
+revisa en un robot con la lista de `Controller/tests/etapa0_lab.md`; lo de la
+etapa 3, con `Controller/tests/etapa3_lab.md`.
 
 El robot es una máquina de estados que consume una lista de instrucciones: los
 comandos que llegan por UDP encolan instrucciones, y `loop()` ejecuta la que

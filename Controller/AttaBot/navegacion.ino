@@ -334,7 +334,7 @@ void ReactiveNavStep() {
 			MessageDebugf("DEBUG: -1, ID: %s, NAV: llegó a (%.1f,%.1f)",
 			              robotID.c_str(), x, y);
 			nav.Reset();
-			instructionList.clear();
+			VaciarCola();
 			return;
 		}
 	}
@@ -990,8 +990,5 @@ void FinishSampling(const char *reason) {
 		frontSensor.enableColor(false);
 	}
 	search.Reset();
-	instructionList.clear();
-	movimiento::frenar();
-	movementReady = true;
-	state = STOP;
+	DetenerTodo();
 }

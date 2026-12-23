@@ -75,7 +75,7 @@ COLOR_PROX_RE = re.compile(r'prox=(\d+)')
 # AttaBot.ino). Calibrar a otra distancia mide una lectura que el robot nunca va
 # a tomar, así que el modo --color guía hasta este valor antes de muestrear.
 SEARCH_PROX_NEAR = 180
-# k de MatchColor() (motores.ino): `rn > gn * k && rn > bn * k`. Es el default
+# k de MatchColor() (navegacion.ino): `rn > gn * k && rn > bn * k`. Es el default
 # del firmware; --color lo reemplaza por el que el robot reporta con COLOR_K.
 FW_COLOR_K = 1.5
 COLOR_K_RE = re.compile(r'COLOR_K: ([\d.]+)')
@@ -571,7 +571,7 @@ def pot_calibrate(sock, target, port, channel):
 
 # ── Modo calibración de COLOR (APDS9960 → SEARCH_OBJECT / percepción colectiva) ─
 def _match_color(target, r, g, b, c, k=None):
-    """Réplica de MatchColor() (motores.ino) para correr las lecturas medidas
+    """Réplica de MatchColor() (navegacion.ino) para correr las lecturas medidas
     contra la regla REAL del firmware sin tener que flashear ni adivinar.
 
     r, g, b tienen que llegar YA divididos por el balance de blancos si el robot

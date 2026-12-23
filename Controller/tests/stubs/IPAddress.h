@@ -16,7 +16,17 @@ public:
 		return String(s);
 	}
 
+	bool fromString(const String &s) {
+		unsigned a, b, c, d;
+		if (std::sscanf(s.c_str(), "%u.%u.%u.%u", &a, &b, &c, &d) != 4) {
+			return false;
+		}
+		*this = IPAddress(a, b, c, d);
+		return true;
+	}
+
 	bool operator==(const IPAddress &x) const { return std::memcmp(o, x.o, 4) == 0; }
+	bool operator!=(const IPAddress &x) const { return !(*this == x); }
 
 private:
 	uint8_t o[4] = {0, 0, 0, 0};

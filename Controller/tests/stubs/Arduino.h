@@ -37,6 +37,22 @@ public:
 		std::snprintf(b, sizeof(b), base == HEX ? "%x" : "%u", (unsigned)v);
 		assign(b);
 	}
+#ifdef FIRMWARE_COMPLETO
+	// Solo para compilar el sketch entero (firmware_test.cpp).
+	String(int v) : std::string(std::to_string(v)) {}
+	int indexOf(char c, int desde = 0) const { return Pos(find(c, desde)); }
+	String substring(int a) const { return String(substr(a)); }
+	String substring(int a, int b) const { return String(substr(a, b - a)); }
+	long toInt() const { return std::atol(c_str()); }
+	float toFloat() const { return std::atof(c_str()); }
+	void trim() {
+		size_t a = find_first_not_of(" \t\r\n");
+		*this = a == npos ? String() : String(substr(a, find_last_not_of(" \t\r\n") - a + 1));
+	}
+
+private:
+	static int Pos(size_t p) { return p == npos ? -1 : (int)p; }
+#endif
 };
 
 inline unsigned long relojFalso = 0;
@@ -54,11 +70,19 @@ struct SerialFalso {
 	void print(const char *) {}
 	void println(const char *) {}
 	int printf(const char *, ...) { return 0; }
+#ifdef FIRMWARE_COMPLETO
+	void begin(unsigned long) {}
+	int available() { return 0; }
+	String readStringUntil(char) { return String(); }
+	void println(const String &) {}
+	void println() {}
+#endif
 };
 inline SerialFalso Serial;
 
 struct EspFalso {
 	uint64_t getEfuseMac() { return 0x0000a1b2c3d4ULL; }
+	void restart() {}
 };
 inline EspFalso ESP;
 
