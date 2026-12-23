@@ -494,39 +494,8 @@ bool movementReady = true;
 ReactiveNav nav;
 bool ekfNavEnabled = false;
 
-// Giro cerrado en yaw: el arco restante se re-apunta con el IMU en cada ciclo y
-// al final se corrige el residuo. imuTurnPrevYaw sirve para el unwrap
-// incremental y imuTurnAccumDeg guarda el giro medido sin wrap, de modo que
-// soporta arcos de más de 180°. imuTurnTargetDeg lleva signo (+ = CCW).
-bool  imuTurnActive = false;
-bool  imuTurnIsCorrection = false;
-int   imuTurnCorrCount = 0;
-float imuTurnStartYaw = 0.0f;
-float imuTurnPrevYaw = 0.0f;
-float imuTurnAccumDeg = 0.0f;
-float imuTurnTargetDeg = 0.0f;
-unsigned long imuTurnSettleUntil = 0;
-
-// Constantes del giro asistido, todas medidas contra el ArUco:
-//   BrakeLead      cortar motores antes y que la inercia complete el giro; el
-//                  coast medido en 66 giros reales (Atta 1,2,3,4,7, ago-oct
-//                  2026) tiene mediana 0.5° y p90 1.3-2.2°. Con el 3° de
-//                  antes todos los giros quedaban ~2.5° cortos, bajo la
-//                  tolerancia, y nunca se corregian;
-//   SettleMs       ventana para que ese coast termine antes de verificar;
-//   Tolerance      residuo bajo el cual el giro se da por bueno;
-//   MaxCorrections tope de correcciones por giro, para no perseguir el ruido
-//                  del gyro indefinidamente.
-// La corrección del residuo se hace SIN brake-lead (imuTurnIsCorrection): en
-// arcos chicos el coast reservado se comería la corrección entera.
-const float imuTurnBrakeLead = 0.5f;
-const unsigned long imuTurnSettleMs = 400;
-const float imuTurnTolerance = 3.0f;
-const int imuTurnMaxCorrections = 4;
-// Si una rueda anduvo mas que esto sin que el yaw llegara (IMU congelada), el
-// giro se cierra por encoders: factor sobre el arco pedido mas un margen.
-const float imuTurnFailsafeFactor = 1.5f;
-const float imuTurnFailsafeMarginMm = 20.0f;
+// Giro en curso, cerrado con el yaw de la IMU.
+GiroImu giro;
 
 const int instructionCompletedDelay = 400;
 // Si lo que bloquea es otro robot, alcanza con esperar a que se aparte.

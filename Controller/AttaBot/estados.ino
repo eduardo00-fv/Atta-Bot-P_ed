@@ -107,95 +107,56 @@ void StateMove() {
 //******************************************************************************
 // Gira en el lugar el arco instructionValue.
 //
-// Con IMU es lazo cerrado en yaw: acumula el giro real (desenrollando el salto
-// de 360 a 0), re-apunta el arco restante en cada ciclo y frena
-// imuTurnBrakeLead antes para que la inercia complete el giro. Despues de
-// cortar los motores sigue midiendo imuTurnSettleMs, asi la verificacion
-// incluye esa inercia, y si el residuo supera imuTurnTolerance encola una
-// correccion, hasta imuTurnMaxCorrections. Las correcciones van sin brake-lead:
-// el arco es chico y con lead se cancelarian solas. El objetivo lo define la IMU
-// y no la geometria supuesta, asi que la rueda loca o un centerToWheelDistance
-// mal calibrado no dejan deficit.
+// Con IMU es lazo cerrado en yaw (GiroImu): en cada ciclo re-apunta el arco que
+// falta, corta los motores un poco antes para que la inercia complete el giro,
+// espera a que se asiente y verifica. Si el residuo es grande pone al frente de
+// la cola un TURN de correccion.
 //
-// Si el yaw deja de avanzar (IMU muda o congelada) y una rueda ya anduvo mas de
-// imuTurnFailsafeFactor veces el arco, cierra por encoders para no girar
-// infinito. Sin IMU gira a ciegas por distancia de rueda. Si un obstaculo lo
-// interrumpe, guarda el resto como StateMove.
+// Si el yaw deja de avanzar (IMU muda o congelada) cierra por encoders para no
+// girar infinito. Sin IMU gira a ciegas por distancia de rueda. Si un obstaculo
+// lo interrumpe, guarda el resto como StateMove.
 //******************************************************************************
 void StateTurn() {
-	if (imuAvailable && !imuTurnActive) {
-		imuTurnActive      = true;
-		imuTurnStartYaw    = yaw;
-		imuTurnPrevYaw     = yaw;
-		imuTurnAccumDeg    = 0.0f;
-		imuTurnSettleUntil = 0;
-		imuTurnTargetDeg = (instructionValue / centerToWheelDistance) * RAD_TO_DEG;
-	}
-
-	if (imuAvailable && imuTurnActive) {
-		float dYaw = yaw - imuTurnPrevYaw;
-		if (dYaw > 180.0f) {
-			dYaw -= 360.0f;
+	if (imuAvailable) {
+		if (!giro.activo) {
+			giro.Iniciar((instructionValue / centerToWheelDistance) * RAD_TO_DEG, yaw);
 		}
-		if (dYaw < -180.0f) {
-			dYaw += 360.0f;
-		}
-		imuTurnAccumDeg += dYaw * yawScale;
-		imuTurnPrevYaw   = yaw;
+		giro.Medir(yaw, yawScale);
 
-		if (imuTurnSettleUntil != 0) {
-			if (millis() < imuTurnSettleUntil) {
+		if (giro.Asentando()) {
+			if (!giro.Asentado(millis())) {
 				return;
 			}
-			imuTurnSettleUntil = 0;
-
-			float delta = imuTurnAccumDeg;
-			float error = imuTurnTargetDeg - delta;
+			float error = giro.Error();
 			MessageDebugf("DEBUG: -1, ID: %s, TURN IMU: objetivo=%.1f° real=%.1f° error=%.1f° corr#%d (yaw %.1f→%.1f)",
-			              robotID.c_str(), imuTurnTargetDeg, delta, error,
-			              imuTurnCorrCount, imuTurnStartYaw, yaw);
-
-			if (abs(error) > imuTurnTolerance &&
-			    imuTurnCorrCount < imuTurnMaxCorrections) {
+			              robotID.c_str(), giro.objetivo, giro.acumulado, error,
+			              giro.correcciones, giro.yawInicial, yaw);
+			if (giro.Verificar()) {
 				float corrArc = DegToArc(error);
 				fsmInstruction[0] = TURN;
 				fsmInstruction[1] = corrArc;
 				instructionList.push_front(fsmInstruction);
-				imuTurnIsCorrection = true;
-				imuTurnCorrCount++;
 				MessageDebugf("DEBUG: -1, ID: %s, TURN corrección #%d: %.1f° (arc=%.1fmm)",
-				              robotID.c_str(), imuTurnCorrCount, error, corrArc);
-			} else {
-				imuTurnIsCorrection = false;
-				imuTurnCorrCount    = 0;
+				              robotID.c_str(), giro.correcciones, error, corrArc);
 			}
-			imuTurnActive = false;
 			movementReady = true;
 		} else {
 			movimiento::Pulsos pulsos = movimiento::pulsosTramo();
 			float leftTraveled  = pulsos.izquierda * movimiento::mmPorPulsoIzq();
 			float rightTraveled = pulsos.derecha * movimiento::mmPorPulsoDer();
 
-			if (fabs(leftTraveled) > fabs(instructionValue) * imuTurnFailsafeFactor + imuTurnFailsafeMarginMm) {
+			if (giro.Estancado(leftTraveled, instructionValue)) {
 				MessageDebugf("DEBUG: -1, ID: %s, TURN failsafe: yaw estancado "
 				              "(%.1f° de %.1f°), cierro por encoders",
-				              robotID.c_str(), imuTurnAccumDeg, imuTurnTargetDeg);
-				imuTurnActive       = false;
-				imuTurnIsCorrection = false;
-				imuTurnCorrCount    = 0;
-				movementReady       = true;
+				              robotID.c_str(), giro.acumulado, giro.objetivo);
+				giro.Cancelar();
+				movementReady = true;
 			} else {
-				float lead = imuTurnIsCorrection
-				                 ? 0.0f
-				                 : ((imuTurnTargetDeg >= 0) ? imuTurnBrakeLead
-				                                            : -imuTurnBrakeLead);
-				float remainingArc =
-				    DegToArc(imuTurnTargetDeg - lead - imuTurnAccumDeg);
-				bool reached = MoveDistanceByWheel(leftTraveled + remainingArc,
-				                                   rightTraveled - remainingArc);
-				if (reached) {
+				float remainingArc = DegToArc(giro.PorGirar());
+				if (MoveDistanceByWheel(leftTraveled + remainingArc,
+				                        rightTraveled - remainingArc)) {
 					movimiento::frenar();
-					imuTurnSettleUntil = millis() + imuTurnSettleMs;
+					giro.Asentar(millis());
 				}
 				movementReady = false;
 			}
@@ -233,9 +194,7 @@ void StateTurn() {
 			movementReady = false;
 		}
 
-		imuTurnActive = false;
-		imuTurnIsCorrection = false;
-		imuTurnCorrCount = 0;
+		giro.Cancelar();
 		state = STOP;
 	}
 }

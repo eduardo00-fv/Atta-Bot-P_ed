@@ -1605,9 +1605,7 @@ void HandleAbortNav(const std::array<String, 6> &arguments) {
 	}
 	search.Reset();
 	instructionList.clear();
-	imuTurnActive       = false;
-	imuTurnIsCorrection = false;
-	imuTurnCorrCount    = 0;
+	giro.Cancelar();
 	state = STOP;
 	SendMessage(robots["Base"], "GT abortado");
 	MessageDebugf("DEBUG: -1, ID: %s, Navegación abortada manualmente",

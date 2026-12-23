@@ -13,6 +13,7 @@
 #include <array>
 
 #include "src/comun/geometria.h"
+#include "src/movimiento/giro.h"
 #include "src/movimiento/movimiento.h"
 #include "src/estimacion/ekf.h"
 #include "src/estimacion/registro.h"
