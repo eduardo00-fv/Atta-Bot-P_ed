@@ -36,3 +36,13 @@ Se cuenta desde `CONFIG|START` o `CONFIG|DEBUG|n`. Pedirlo con el robot quieto.
 
 Si sin trazas `med` queda en 10-11, el hallazgo 7 no hace falta arreglarlo. Si
 pasa de 11, usar el tiempo medido en la velocidad y en el PID, con prueba aparte.
+
+## GT con un obstaculo en el camino
+
+Antes, cada evasion durante un GT dejaba otro plan en la cola y el robot se
+perdia. Solo esta visto en la PC y en Webots.
+
+1. Una caja en la recta entre el robot y la meta, a mas de 300 mm de los dos.
+2. `CONFIG|DEBUG|1` y `GT|x|y`.
+3. Tiene que rodearla y llegar. En las lineas `READ: ... (quedan N)`, N no debe
+   crecer con cada evasion: en Webots no paso de 5 (antes, 21 a 28).

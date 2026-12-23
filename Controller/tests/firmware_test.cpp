@@ -34,6 +34,54 @@ void CortaUnGiro(const char *comando, const char *despues = nullptr) {
 	}
 }
 
+// Un GT con la Base contestando cada REQUEST_POSITION y una caja que aparece dos
+// veces. Cada evasion dejaba otro plan de navegacion en la cola: crecia sin
+// tope y el robot hacia giros calculados para otra pose.
+void GtConObstaculos() {
+	double x = 500, y = 800, previo = avance();
+	const double metaX = 1900, metaY = 900;
+	const double cero = rumboFalso;   // la camara lo ve mirando a +x
+	size_t cola = 0, desde = udpFalso.enviados.size();
+	int cajas = 0, avanzado = 0;
+	char texto[80];
+	std::snprintf(texto, sizeof(texto), "GT|%.0f|%.0f", metaX, metaY);
+	manda(texto);
+	for (int t = 0; t < 90000 && (t < 1000 || nav.isActive || nav.pendingInit); t++) {
+		bool pide = enviados("REQUEST_POSITION", desde) > 0;
+		desde = udpFalso.enviados.size();
+		if (pide) {
+			std::snprintf(texto, sizeof(texto), "POSITION_RESPONSE|%.1f|%.1f|%.1f", x, y,
+			              std::fmod(std::fmod(rumboFalso - cero, 360) + 360, 360));
+			manda(texto);
+		} else {
+			ms();
+		}
+		double d = avance() - previo;
+		previo = avance();
+		x += d * std::cos((rumboFalso - cero) * DEG_TO_RAD);
+		y += d * std::sin((rumboFalso - cero) * DEG_TO_RAD);
+		cola = std::max(cola, instructionList.size());
+		avanzado = state == MOVE && !isEvading && !resumeScheduled ? avanzado + 1 : 0;
+		if (cajas < 2 && avanzado == 1000) {
+			ponerCaja();
+			cajas++;
+		}
+		if (resumeScheduled && state == MOVE) {
+			caja = false;
+		}
+	}
+	caja = false;
+	CHECK(cajas == 2);
+	CHECK(!nav.isActive && std::hypot(x - metaX, y - metaY) < 60);
+	CHECK(cola <= 8);
+	if (cola > 8 || nav.isActive) {
+		std::printf("    GT: a %.0f mm, cola maxima %d\n", std::hypot(x - metaX, y - metaY), (int)cola);
+	}
+	manda("ABORT_NAV");
+	ms(1500);
+	CHECK(quieto());
+}
+
 int main() {
 	arranca();
 	CHECK(enviados("CONFIG|RECEIVED") == 1);
@@ -136,6 +184,8 @@ int main() {
 	manda("CANCEL_CONGREGATION");
 	CHECK(!giro.activo && !giro.esCorreccion);
 	ms(1500);
+
+	GtConObstaculos();
 
 	// Sin red frena, aunque loop() no llegue al control.
 	manda("MOVE|600");

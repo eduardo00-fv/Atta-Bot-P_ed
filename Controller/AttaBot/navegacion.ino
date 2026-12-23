@@ -314,6 +314,10 @@ void UpdateCongregationGoal(float leaderX, float leaderY, float leaderAngle) {
 // agoto el tiempo, termina la navegacion. Se llama al recibir POSITION_RESPONSE
 // y desde StateRequestPosition cuando la camara no contesto. Con EKF_NAV|1 usa
 // la pose del EKF en vez del ArUco crudo, cuyo rumbo trae mas ruido.
+//
+// El plan nuevo reemplaza al anterior. Hasta el 2026-12-22 se sumaba: tras una
+// evasion quedaban en la cola el REQUEST_POSITION del plan cortado y el del
+// RESUME, y el robot seguia dos planes a la vez, uno mas por cada evasion.
 //******************************************************************************
 void ReactiveNavStep() {
 	bool  useEkf  = ekfNavEnabled && ekf.initialized;
@@ -384,6 +388,7 @@ void ReactiveNavStep() {
 	              robotID.c_str(), dist, goalAngle, heading, useEkf ? "EKF" : "cam",
 	              angleDiff, bias, seg, avoiding ? " [AVOID]" : "");
 
+	VaciarCola();
 	if (abs(angleDiff) > nav.realignThreshold) {
 		fsmInstruction[0] = TURN;
 		fsmInstruction[1] = DegToArc(angleDiff);
